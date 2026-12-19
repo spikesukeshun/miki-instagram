@@ -20,7 +20,8 @@ import unicodedata
 from PIL import Image, ImageDraw, ImageFont, ImageOps
 import os
 
-from review_post import MOSAIC_TILE_COUNT, CTA_DISCOUNT_EXCLUSION
+from review_post import (MOSAIC_TILE_COUNT, CTA_DISCOUNT_EXCLUSION, VALID_CTA_LAYOUTS,
+                         TEZUKURI_DESIGN_TYPES)
 
 
 def normalize_text(text: str) -> str:
@@ -1169,7 +1170,6 @@ def generate_cta_photo_slide(img: Image.Image, slide: dict) -> Image.Image:
 
 
 # CTA の layout に書いてよい値。省略時は案A（クリーム帯）。
-VALID_CTA_LAYOUTS = {"photo"}
 
 
 def _cta_dispatch(img: Image.Image, slide: dict) -> Image.Image:
@@ -1183,9 +1183,12 @@ def _cta_dispatch(img: Image.Image, slide: dict) -> Image.Image:
     if layout is not None and layout not in VALID_CTA_LAYOUTS:
         # "Photo" などの打ち間違いを案A扱いにすると、案Bの投稿の最後だけ
         # クリーム帯に白もやの質感で出てしまう。黙って進ませない。
-        raise ValueError(f"cta の layout=\"{layout}\" は不正です（\"photo\" のみ・省略で案A）")
+        raise ValueError(f"cta の layout=\"{layout}\" は不正です"
+                         f"（{' / '.join(sorted(VALID_CTA_LAYOUTS))}・省略で案A）")
     if layout == "photo":
         return generate_cta_photo_slide(img, slide)
+    if layout in TEZUKURI_DESIGN_TYPES:
+        return _tezukuri(img, slide)
     return generate_cta_slide(img, slide)
 
 
@@ -1318,6 +1321,19 @@ class _MosaicBuilder:
 
 
 # ---------------------------------------------------------------------------
+# 手づくりデザイン（post_style: "tezukuri"）。描画は tezukuri_render.py（HTML を Chrome で撮影）。
+# jinja2 と Chrome が要るので、使う時だけ読み込む。
+# ---------------------------------------------------------------------------
+_TEZUKURI_INDEX = [0]
+
+
+def _tezukuri(img: Image.Image, slide: dict) -> Image.Image:
+    from tezukuri_render import render_slide
+    return render_slide(img, slide, index=_TEZUKURI_INDEX[0],
+                        cta_text={"exclusion": CTA_DISCOUNT_EXCLUSION})
+
+
+# ---------------------------------------------------------------------------
 # Entry points
 # ---------------------------------------------------------------------------
 def generate_all():
@@ -1338,11 +1354,19 @@ def generate_with_slides(slides: list):
         "frame": generate_frame_slide,
         "phrase": generate_phrase_slide,
         "tile": _MosaicBuilder(slides).add,
+        # 手づくりデザイン（型の一覧の正は review_post.TEZUKURI_DESIGN_TYPES）
+        "pen_cover": _tezukuri, "pen_notes": _tezukuri, "pen_paper": _tezukuri,
+        "pen_vertical": _tezukuri, "pen_versus": _tezukuri, "pen_text": _tezukuri,
+        "dayori_cover": _tezukuri, "dayori_voices": _tezukuri, "dayori_manga": _tezukuri,
+        "dayori_test": _tezukuri, "dayori_text": _tezukuri,
+        "memo_cover": _tezukuri, "memo_check": _tezukuri, "memo_report": _tezukuri,
+        "memo_receipt": _tezukuri, "memo_text": _tezukuri,
     }
 
     for i, slide in enumerate(slides, 1):
         print(f"  {i}/{len(slides)}枚目を生成中...")
         bg = load_background(slide["filename"])
+        _TEZUKURI_INDEX[0] = i
         result = generators[slide["type"]](bg, slide)
         output_path = os.path.join(OUTPUT_DIR, f"carousel_{i:02d}.jpg")
         result.save(output_path, "JPEG", quality=95)
