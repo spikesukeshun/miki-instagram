@@ -2,146 +2,134 @@
 <html lang="ja">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta http-equiv="Cache-Control" content="no-cache">
-    <meta name="preview-version" content="20261219102229">
+    <meta name="preview-version" content="20261219150044">
     <!-- 投稿前のプレビュー。GitHub Pages 上で誰でも開けるので検索結果には出さない。
          ⚠ robots.txt では防げない（プロジェクトページはサブパス配信のため）。 -->
     <meta name="robots" content="noindex, nofollow">
-    <title>投稿プレビュー - MIKI</title>
+    <meta name="theme-color" content="#FFFFFF">
+    <title>1/11（月）22:00 の投稿プレビュー - MIKI</title>
     <style>
         * { box-sizing: border-box; margin: 0; padding: 0; }
+        html { -webkit-text-size-adjust: 100%; }
         body {
-            background: #FFF9F5;
-            font-family: 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', sans-serif;
-            color: #3D1F2D;
+            background: #FFFFFF;
+            font-family: -apple-system, 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', sans-serif;
+            color: #262626;
             max-width: 480px;
             margin: 0 auto;
-            padding-bottom: 40px;
+            padding-bottom: calc(40px + env(safe-area-inset-bottom));
         }
-        .header {
+        .top {
+            position: sticky; top: 0; z-index: 5;
+            background: rgba(255,255,255,0.96);
+            -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+            border-bottom: 1px solid #EFEFEF;
+            padding: calc(10px + env(safe-area-inset-top)) 16px 10px;
+            display: flex; align-items: center; gap: 10px;
+        }
+        .avatar {
+            width: 34px; height: 34px; border-radius: 50%; flex: none;
             background: linear-gradient(135deg, #E8A0B4, #C9A96E);
-            color: white;
-            padding: 24px 20px 20px;
-            text-align: center;
+            color: #fff; font-size: 9.5px; font-weight: bold; letter-spacing: 0.02em;
+            display: flex; align-items: center; justify-content: center;
         }
-        .header h1 { font-size: 20px; margin-bottom: 6px; }
-        .header .meta { font-size: 13px; opacity: 0.9; }
-        .section-title {
-            font-size: 13px;
-            color: #C9A96E;
-            font-weight: bold;
-            letter-spacing: 0.1em;
-            padding: 20px 16px 8px;
-            border-bottom: 1px solid #F0D9E0;
-            margin-bottom: 0;
+        .top .who { font-size: 14px; font-weight: bold; line-height: 1.3; }
+        .top .when { font-size: 12px; color: #8E8E8E; }
+        .top .badge {
+            margin-left: auto; font-size: 11px; color: #C9607A;
+            border: 1px solid #F0C6D2; border-radius: 999px; padding: 3px 10px; white-space: nowrap;
         }
-        .image-card {
-            position: relative;
-            margin: 12px 16px;
-            border-radius: 12px;
-            overflow: hidden;
-            box-shadow: 0 2px 12px rgba(200,120,130,0.15);
+        .carousel { position: relative; background: #FAFAFA; }
+        .track {
+            display: flex; overflow-x: auto; scroll-snap-type: x mandatory;
+            -webkit-overflow-scrolling: touch; scrollbar-width: none;
         }
-        .image-card img {
-            width: 100%;
-            display: block;
+        .track::-webkit-scrollbar { display: none; }
+        .slide { flex: 0 0 100%; scroll-snap-align: center; aspect-ratio: 4 / 5; }
+        .slide img { width: 100%; height: 100%; object-fit: cover; display: block; }
+        .count {
+            position: absolute; top: 12px; right: 12px;
+            background: rgba(0,0,0,0.6); color: #fff; font-size: 12px;
+            padding: 4px 10px; border-radius: 999px; pointer-events: none;
         }
-        .image-num {
-            position: absolute;
-            top: 10px;
-            right: 10px;
-            background: rgba(0,0,0,0.45);
-            color: white;
-            font-size: 12px;
-            padding: 3px 10px;
-            border-radius: 20px;
+        .dots { display: flex; justify-content: center; gap: 5px; padding: 12px 0 4px; }
+        .dot { width: 7px; height: 7px; border-radius: 50%; border: none; background: #DBDBDB; padding: 0; }
+        .dot.on { background: #C9607A; }
+        .hint { text-align: center; font-size: 11px; color: #A8A8A8; padding-bottom: 6px; }
+        .body { padding: 6px 16px 0; font-size: 14px; line-height: 1.75; }
+        .caption { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; }
+        .caption.open { display: block; }
+        .more {
+            background: none; border: none; color: #8E8E8E; font-size: 14px;
+            padding: 6px 0 2px; font-family: inherit;
         }
-        .caption-box {
-            margin: 4px 16px 0;
-            background: white;
-            border-radius: 12px;
-            padding: 16px;
-            font-size: 14px;
-            line-height: 1.8;
-            box-shadow: 0 1px 6px rgba(200,120,130,0.1);
+        .tags { color: #00376B; font-size: 13px; line-height: 1.7; margin-top: 10px; word-break: break-all; }
+        .note {
+            margin: 18px 16px 0; padding: 12px 14px; border-radius: 12px;
+            background: #FFF4F7; font-size: 12.5px; line-height: 1.7; color: #6B5360;
         }
-        .hashtags {
-            margin: 8px 16px 0;
-            background: white;
-            border-radius: 12px;
-            padding: 12px 16px;
-            font-size: 13px;
-            color: #5B8FCA;
-            line-height: 1.7;
-            box-shadow: 0 1px 6px rgba(200,120,130,0.1);
-        }
-        .approve-box {
-            margin: 20px 16px 0;
-            background: linear-gradient(135deg, #FFF0F5, #FFF8EC);
-            border: 1.5px solid #E8A0B4;
-            border-radius: 12px;
-            padding: 16px;
-            text-align: center;
-        }
-        .approve-box p { font-size: 13px; line-height: 1.7; color: #3D1F2D; }
-        .approve-box .step {
-            font-size: 14px;
-            font-weight: bold;
-            color: #C9607A;
-            margin-top: 10px;
-        }
-        .footer {
-            text-align: center;
-            font-size: 11px;
-            color: #B0969F;
-            margin-top: 24px;
-            padding: 0 16px;
-        }
+        .footer { text-align: center; font-size: 11px; color: #B0B0B0; margin-top: 16px; }
     </style>
 </head>
 <body>
-    <div class="header">
-        <h1>📸 投稿プレビュー</h1>
-        <div class="meta">投稿予定: 2027/01/11 22:00　|　全5枚</div>
+    <div class="top">
+        <div class="avatar">MIKI</div>
+        <div>
+            <div class="who">投稿プレビュー</div>
+            <div class="when">1/11（月）22:00 に投稿予定</div>
+        </div>
+        <div class="badge">全5枚</div>
     </div>
 
-    <div class="section-title">▼ 画像確認</div>
-    
-        <div class="image-card">
-            <div class="image-num">1 / 5</div>
-            <img src="https://raw.githubusercontent.com/spikesukeshun/miki-instagram/2949159cd58fad61dcfdaede52ca1808dd6a79ad/generated/2027-01-11-2200/carousel_01.jpg" alt="スライド1" loading="lazy">
+    <div class="carousel">
+        <div class="track" id="track">
+            <div class="slide"><img src="https://raw.githubusercontent.com/spikesukeshun/miki-instagram/f7db7edb020a9937376d52fe1462095a42f4f936/generated/2027-01-11-2200/carousel_01.jpg" alt="スライド1" ></div>
+            <div class="slide"><img src="https://raw.githubusercontent.com/spikesukeshun/miki-instagram/f7db7edb020a9937376d52fe1462095a42f4f936/generated/2027-01-11-2200/carousel_02.jpg" alt="スライド2" ></div>
+            <div class="slide"><img src="https://raw.githubusercontent.com/spikesukeshun/miki-instagram/f7db7edb020a9937376d52fe1462095a42f4f936/generated/2027-01-11-2200/carousel_03.jpg" alt="スライド3" loading="lazy"></div>
+            <div class="slide"><img src="https://raw.githubusercontent.com/spikesukeshun/miki-instagram/f7db7edb020a9937376d52fe1462095a42f4f936/generated/2027-01-11-2200/carousel_04.jpg" alt="スライド4" loading="lazy"></div>
+            <div class="slide"><img src="https://raw.githubusercontent.com/spikesukeshun/miki-instagram/f7db7edb020a9937376d52fe1462095a42f4f936/generated/2027-01-11-2200/carousel_05.jpg" alt="スライド5" loading="lazy"></div>
         </div>
-        <div class="image-card">
-            <div class="image-num">2 / 5</div>
-            <img src="https://raw.githubusercontent.com/spikesukeshun/miki-instagram/2949159cd58fad61dcfdaede52ca1808dd6a79ad/generated/2027-01-11-2200/carousel_02.jpg" alt="スライド2" loading="lazy">
-        </div>
-        <div class="image-card">
-            <div class="image-num">3 / 5</div>
-            <img src="https://raw.githubusercontent.com/spikesukeshun/miki-instagram/2949159cd58fad61dcfdaede52ca1808dd6a79ad/generated/2027-01-11-2200/carousel_03.jpg" alt="スライド3" loading="lazy">
-        </div>
-        <div class="image-card">
-            <div class="image-num">4 / 5</div>
-            <img src="https://raw.githubusercontent.com/spikesukeshun/miki-instagram/2949159cd58fad61dcfdaede52ca1808dd6a79ad/generated/2027-01-11-2200/carousel_04.jpg" alt="スライド4" loading="lazy">
-        </div>
-        <div class="image-card">
-            <div class="image-num">5 / 5</div>
-            <img src="https://raw.githubusercontent.com/spikesukeshun/miki-instagram/2949159cd58fad61dcfdaede52ca1808dd6a79ad/generated/2027-01-11-2200/carousel_05.jpg" alt="スライド5" loading="lazy">
-        </div>
+        <div class="count" id="count">1 / 5</div>
+    </div>
+    <div class="dots" id="dots"><button class="dot on" aria-label="1枚目"></button><button class="dot" aria-label="2枚目"></button><button class="dot" aria-label="3枚目"></button><button class="dot" aria-label="4枚目"></button><button class="dot" aria-label="5枚目"></button></div>
+    <div class="hint">← 横にスワイプして次の画像へ →</div>
 
-    <div class="section-title">▼ キャプション</div>
-    <div class="caption-box">ブライダルエステを式の前日に初めて受けるのはありか、なしか。プレ花嫁さんに知っておいてほしい順番のお話です。<br>直前でも間に合うのか、不安になっていませんか。<br><br>MIKIです。<br><br>式の前日に、初めてのエステ。<br>これは、できれば避けてほしいなと思っています。<br><br>理由はシンプルで、<br>初めての施術で肌がどう反応するかは、受けてみないと分からないからです。<br>肌が慣れていないと、赤みが出ることもあります。<br>本番の前の日に、それが分かるのは少し怖いですよね。<br><br>おすすめは、式の1か月前くらいまでに、一度受けてみること。<br>肌の反応を見てから、本番前にいつ来るかを一緒に決められます。<br><br>そして前日は、新しいことをしない日にしてください。<br>早く寝る。お水を飲む。いつも通りに過ごす。<br>前日は整える日で、攻めるのは前の月まで、と覚えておいてもらえたらうれしいです🌸<br><br>式が近づくと、あれもこれもやっておけばよかった、とあわてるのは<br>花嫁さんあるあるです😂<br>だからこそ、プレ花嫁さんには早めに声をかけてほしいんです。<br><br>とはいえ、もう間に合わないかも、と思った方も大丈夫です。<br>間に合わないかも、と思った日が、いちばん早い日です。<br>式の日から逆算して、今からできることを一緒に考えます。<br><br>ドレスの形や、気になる所を教えていただければ、<br>そこを中心にご提案します✨<br><br>ブライダルエステのご相談で多いのは、<br>何回くらい通えばいいですか、という質問です。<br>これは、式までの期間や、気になる所によって変わるので、<br>最初にお話を聞いてから一緒に決めています。<br><br>背中が大きく開くドレスなのか、<br>二の腕が気になるのか、お顔の印象を変えたいのか。<br>どこを見せたいかによって、ケアの順番も変わります。<br><br>前撮りがある方は、前撮りの日も教えてください。<br>式の日だけでなく、写真に残る日すべてに合わせて考えます。<br><br>準備で忙しい時期だからこそ、<br>エステの段取りは私に任せてもらえたらうれしいです。<br><br>強引な勧誘や回数券の販売などはございませんので、<br>まずはご相談だけでもお気軽にどうぞ。<br><br>コースの流れとご料金は、プロフィールのリンクから見られるページにまとめています。<br><br>MIKI指名 Instagram限定20%OFF（VIPコースのみ）<br>※ギフトチケット・ペアコースは対象外です<br><br>ご予約・ご相談はプロフィールのDMからお気軽にどうぞ💌</div>
-
-    <div class="section-title">▼ ハッシュタグ</div>
-    <div class="hashtags">#ブライダルエステ&nbsp;#ブライダルエステ東京&nbsp;#プレ花嫁&nbsp;#プレ花嫁2027&nbsp;#大人花嫁&nbsp;#東京花嫁&nbsp;#結婚式準備&nbsp;#花嫁準備&nbsp;#前撮り準備&nbsp;#六本木エステ&nbsp;#花嫁美容</div>
-
-    <div class="approve-box">
-        <p>内容を確認したら<br>スプレッドシートで承認してください</p>
-        <div class="step">ステータス欄を「承認済み」に変更 →　GO！</div>
+    <div class="body">
+        <div class="caption" id="caption">ブライダルエステを式の前日に初めて受けるのはありか、なしか。プレ花嫁さんに知っておいてほしい順番のお話です。<br>直前でも間に合うのか、不安になっていませんか。<br><br>MIKIです。<br><br>式の前日に、初めてのエステ。<br>これは、できれば避けてほしいなと思っています。<br><br>理由はシンプルで、<br>初めての施術で肌がどう反応するかは、受けてみないと分からないからです。<br>肌が慣れていないと、赤みが出ることもあります。<br>本番の前の日に、それが分かるのは少し怖いですよね。<br><br>おすすめは、式の1か月前くらいまでに、一度受けてみること。<br>肌の反応を見てから、本番前にいつ来るかを一緒に決められます。<br><br>そして前日は、新しいことをしない日にしてください。<br>早く寝る。お水を飲む。いつも通りに過ごす。<br>前日は整える日で、攻めるのは前の月まで、と覚えておいてもらえたらうれしいです🌸<br><br>式が近づくと、あれもこれもやっておけばよかった、とあわてるのは<br>花嫁さんあるあるです😂<br>だからこそ、プレ花嫁さんには早めに声をかけてほしいんです。<br><br>とはいえ、もう間に合わないかも、と思った方も大丈夫です。<br>間に合わないかも、と思った日が、いちばん早い日です。<br>式の日から逆算して、今からできることを一緒に考えます。<br><br>ドレスの形や、気になる所を教えていただければ、<br>そこを中心にご提案します✨<br><br>ブライダルエステのご相談で多いのは、<br>何回くらい通えばいいですか、という質問です。<br>これは、式までの期間や、気になる所によって変わるので、<br>最初にお話を聞いてから一緒に決めています。<br><br>背中が大きく開くドレスなのか、<br>二の腕が気になるのか、お顔の印象を変えたいのか。<br>どこを見せたいかによって、ケアの順番も変わります。<br><br>前撮りがある方は、前撮りの日も教えてください。<br>式の日だけでなく、写真に残る日すべてに合わせて考えます。<br><br>準備で忙しい時期だからこそ、<br>エステの段取りは私に任せてもらえたらうれしいです。<br><br>強引な勧誘や回数券の販売などはございませんので、<br>まずはご相談だけでもお気軽にどうぞ。<br><br>コースの流れとご料金は、プロフィールのリンクから見られるページにまとめています。<br><br>MIKI指名 Instagram限定20%OFF（VIPコースのみ）<br>※ギフトチケット・ペアコースは対象外です<br><br>ご予約・ご相談はプロフィールのDMからお気軽にどうぞ💌</div>
+        <button class="more" id="more">続きを読む</button>
+        <div class="tags">#ブライダルエステ #ブライダルエステ東京 #プレ花嫁 #プレ花嫁2027 #大人花嫁 #東京花嫁 #結婚式準備 #花嫁準備 #前撮り準備 #六本木エステ #花嫁美容</div>
     </div>
 
-    <div class="footer">
-        <p>プレビュー生成日時: 2026/12/19 10:22</p>
-    </div>
+    <div class="note approve-box"><p>内容を確認したら、スプレッドシートのステータス欄を<br><b>「承認済み」</b>に変えてください。</p></div>
+
+    <div class="footer">プレビュー作成: 2026/12/19 15:00</div>
+
+    <script>
+    (function () {
+        var track = document.getElementById("track");
+        var count = document.getElementById("count");
+        var dots = document.querySelectorAll("#dots .dot");
+        var n = dots.length;
+        function index() { return Math.round(track.scrollLeft / track.clientWidth); }
+        track.addEventListener("scroll", function () {
+            var i = Math.min(n - 1, Math.max(0, index()));
+            count.textContent = (i + 1) + " / " + n;
+            for (var k = 0; k < n; k++) dots[k].classList.toggle("on", k === i);
+        }, { passive: true });
+        for (var k = 0; k < n; k++) (function (k) {
+            dots[k].onclick = function () { track.scrollTo({ left: k * track.clientWidth, behavior: "smooth" }); };
+        })(k);
+        var cap = document.getElementById("caption");
+        var more = document.getElementById("more");
+        if (cap.scrollHeight <= cap.clientHeight + 2) more.style.display = "none";
+        more.onclick = function () {
+            var open = cap.classList.toggle("open");
+            more.textContent = open ? "閉じる" : "続きを読む";
+        };
+    })();
+    </script>
+
 </body>
 </html>
