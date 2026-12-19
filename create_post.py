@@ -21,7 +21,7 @@ from register_post import register
 from review_post import (VALID_REUSE_THEMES, EMPTY_REUSE_THEMES,
                          VALID_POST_STYLES, POST_STYLE_MAX_SLIDES,
                          NO_FOOTER_POST_STYLES, POST_STYLE_BODY_TYPES,
-                         MOSAIC_TILE_COUNT, check_trial)
+                         MOSAIC_TILE_COUNT, TEZUKURI_DESIGN_TYPES, check_trial)
 from load_env import load_from_zshrc
 load_from_zshrc()
 
@@ -322,6 +322,11 @@ def edit_effect_type(slide: dict) -> str:
     案Bの型（frame / phrase）と同じく無加工で通す。
     """
     stype = slide.get("type", "text")
+    # 手づくりデザインは、写真の明るさ・色をテンプレート（CSS）側で決める。
+    # ここで案A用の加工（白いもや・彩度上げ）をかけると、試作で選ばれた見た目から離れる。
+    if stype in POST_STYLE_BODY_TYPES["tezukuri"] or (
+            stype == "cta" and slide.get("layout") in TEZUKURI_DESIGN_TYPES):
+        return "none"
     if stype == "cta" and slide.get("layout") == "photo":
         # apply_edit_effect() はどの分岐にも当たらない種類を「加工なし」で通す。
         # frame を借りると、将来 frame 用の加工が足された時に CTA にも効いてしまう。
@@ -579,9 +584,14 @@ def resolve_post_style(content: dict) -> str:
                 f"CTAスライドが唯一の予約導線になります。"
             )
 
+        # 手づくりデザインは1投稿1デザイン。型・CTA の layout・項目の中身を
+        # 背景を落とす前にまとめて確かめる（tezukuri_render.validate_post）。
+        if style == "tezukuri":
+            from tezukuri_render import validate_post
+            validate_post(slides)
         # 案Bの投稿は全面写真が続く。最後のCTAだけ案A（クリーム帯）になると
         # 質感が切り替わるので、layout: "photo" を必須にする。
-        if slides[-1].get("layout") != "photo":
+        elif slides[-1].get("layout") != "photo":
             raise ValueError(
                 f"post_style=\"{style}\" の最後のCTAには \"layout\": \"photo\" が必要です。\n"
                 f"  付けないと最後の1枚だけクリーム帯になり、質感が切り替わります。"
@@ -618,7 +628,13 @@ def resolve_post_style(content: dict) -> str:
         if sl.get("type") != "cta":
             raise ValueError(f"スライド{i}: layout は cta 型だけに書けます（type=\"{sl.get('type')}\"）")
         if layout not in VALID_CTA_LAYOUTS:
-            raise ValueError(f"スライド{i}: layout=\"{layout}\" は不正です（\"photo\" のみ・省略で案A）")
+            raise ValueError(f"スライド{i}: layout=\"{layout}\" は不正です"
+                             f"（{' / '.join(sorted(VALID_CTA_LAYOUTS))}・省略で案A）")
+        # 手づくりのデザイン名は post_style="tezukuri" の投稿でだけ使える。
+        # ほかのスタイルで書くと、CTA だけが手づくりの描き方に切り替わってしまう。
+        if layout in TEZUKURI_DESIGN_TYPES and style != "tezukuri":
+            raise ValueError(f"スライド{i}: layout=\"{layout}\" は post_style=\"tezukuri\" の投稿でだけ使えます"
+                             f"（今は post_style=\"{style}\"）")
 
     # 案Bの文字（phrase / note / 案B版CTA）が画像に収まるかを、背景を1枚も
     # 落とす前に確かめる。描画の時点で気づくと、Drive からのダウンロードや

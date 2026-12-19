@@ -43,6 +43,8 @@ Python 3.11+ / Meta Graph API / Google Sheets（gspread）/ Google Drive（背�
 | `get_recent_insights.py` / `insight_report.py` | インサイト取得・全期間集計 |
 | `preview_drive_images.py` | Drive候補をコンタクトシート化して目視確認 |
 | `deliver_reel.py` | リールをLINE配信（手動投稿用）|
+| `refresh_preview.py` | 登録済みの投稿のプレビューページを作り直す（画像はそのまま）|
+| `apps_script/` | プレビューの「承認する」「保留にする」ボタンの受け口（Apps Script・設定手順は README）|
 | `preview_drive_videos.py` | Drive「動画」のコマをシート化して目視確認（案B・flipbook の題材選び）|
 | `video_frames.py` | 動画から等間隔のコマを切り出す（ffmpeg）|
 

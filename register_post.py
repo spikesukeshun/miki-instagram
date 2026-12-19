@@ -17,6 +17,25 @@ GITHUB_PAGES_URL = f"https://{GITHUB_OWNER}.github.io/{GITHUB_REPO}"
 RAW_ROOT = f"https://raw.githubusercontent.com/{GITHUB_OWNER}/{GITHUB_REPO}"
 RAW_BASE = f"{RAW_ROOT}/main"
 
+# プレビューの「承認する」「保留にする」ボタン（apps_script/approval.gs）。
+# URL は公開しても困らないが、合言葉（APPROVAL_KEY）は秘密。ページには埋め込まず、
+# シートH列のURLの # 以降にだけ付ける（# 以降はサーバーに送られない）。
+# どちらかが未設定なら、ボタンは出さずに従来どおりのページを作る。
+APPROVAL_WEBAPP_URL = os.getenv("APPROVAL_WEBAPP_URL", "").strip()
+APPROVAL_KEY = os.getenv("APPROVAL_KEY", "").strip()
+
+
+def approval_enabled() -> bool:
+    return bool(APPROVAL_WEBAPP_URL and APPROVAL_KEY)
+
+
+def sheet_preview_url(preview_url: str) -> str:
+    """シートH列に書くURL。ボタンが使えるときだけ、合言葉を # の後ろに付ける。
+    ⚠ この戻り値はログに出さないこと（合言葉が入る）"""
+    if not approval_enabled():
+        return preview_url
+    return f"{preview_url}#k={APPROVAL_KEY}"
+
 
 def get_sheet():
     return open_sheet(SPREADSHEET_ID)
@@ -206,12 +225,22 @@ def setup_github_pages():
 
 
 def generate_preview_html(filenames: list, caption: str, hashtags: str, post_datetime: str, subfolder: str = "",
-                          ref: str = "", version: str = "") -> str:
+                          ref: str = "", version: str = "", approval_url: str = None) -> str:
     """スマホで見やすいプレビューHTMLを生成して文字列で返す
 
     ref: 画像URLに使うコミットSHA。指定すると修正のたびに画像URLが変わり、キャッシュが残らない
     version: ページに埋め込む版。_wait_for_pages_update() が配信を確かめるのに使う
+    approval_url: 承認ボタンの送り先。None なら環境変数、空文字ならボタンを出さない
     """
+    if approval_url is None:
+        approval_url = APPROVAL_WEBAPP_URL if approval_enabled() else ""
+    approve_box = (
+        '<p>内容を確認したら、画面の下の<br>「承認する」ボタンを押してください</p>'
+        '<div class="step">直してほしい所があるときは「保留にする」</div>'
+        if approval_url else
+        '<p>内容を確認したら<br>スプレッドシートで承認してください</p>'
+        '<div class="step">ステータス欄を「承認済み」に変更 →　GO！</div>')
+    approval_html = _approval_bar_html(approval_url, _slug_from_datetime(post_datetime)) if approval_url else ""
     generated_at = datetime.now().strftime("%Y/%m/%d %H:%M")
 
     images_html = ""
@@ -257,7 +286,7 @@ def generate_preview_html(filenames: list, caption: str, hashtags: str, post_dat
             color: #3D1F2D;
             max-width: 480px;
             margin: 0 auto;
-            padding-bottom: 40px;
+            padding-bottom: {140 if approval_url else 40}px;
         }}
         .header {{
             background: linear-gradient(135deg, #E8A0B4, #C9A96E);
@@ -356,15 +385,102 @@ def generate_preview_html(filenames: list, caption: str, hashtags: str, post_dat
     <div class="hashtags">{hashtags_html}</div>
 
     <div class="approve-box">
-        <p>内容を確認したら<br>スプレッドシートで承認してください</p>
-        <div class="step">ステータス欄を「承認済み」に変更 →　GO！</div>
+        {approve_box}
     </div>
 
     <div class="footer">
         <p>プレビュー生成日時: {generated_at}</p>
     </div>
+{approval_html}
 </body>
 </html>"""
+
+
+def _approval_bar_html(approval_url: str, slug: str) -> str:
+    """画面の下に付いてくる「承認する」「保留にする」ボタン。
+
+    合言葉はページに書かず、URLの #k=... から読む（一度開けばこの端末に覚える）。
+    合言葉が無い端末では、バーを出さない（見るだけのページになる）。
+    """
+    import json as _json
+    cfg = _json.dumps({"url": approval_url, "slug": slug})
+    return """
+    <style>
+        .approval-bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 10;
+            background: rgba(255,255,255,0.97); border-top: 1px solid #F0D9E0;
+            box-shadow: 0 -4px 16px rgba(120,80,90,0.12);
+            padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); display: none; }
+        .approval-bar .inner { max-width: 480px; margin: 0 auto; }
+        .approval-bar .status { font-size: 12px; text-align: center; margin-bottom: 8px; color: #6B5360; }
+        .approval-bar .status b { color: #3D1F2D; }
+        .approval-bar .buttons { display: flex; gap: 10px; }
+        .approval-bar button { flex: 1; border: none; border-radius: 999px; padding: 13px 0;
+            font-size: 15px; font-weight: bold; font-family: inherit; cursor: pointer; }
+        .approval-bar .approve { background: #C9607A; color: #fff; }
+        .approval-bar .hold { background: #F3ECE6; color: #6B5360; }
+        .approval-bar button:disabled { opacity: 0.4; cursor: default; }
+    </style>
+    <div class="approval-bar" id="approval-bar">
+        <div class="inner">
+            <div class="status" id="approval-status">ステータスを確認しています…</div>
+            <div class="buttons">
+                <button class="hold" id="btn-hold" disabled>保留にする</button>
+                <button class="approve" id="btn-approve" disabled>承認する</button>
+            </div>
+        </div>
+    </div>
+    <script>
+    (function () {
+        var CFG = """ + cfg + """;
+        var STORE = "miki-approval-key";
+        var m = location.hash.match(/k=([^&]+)/);
+        var key = m ? decodeURIComponent(m[1]) : "";
+        try {
+            if (key) localStorage.setItem(STORE, key); else key = localStorage.getItem(STORE) || "";
+        } catch (e) {}
+        if (!key) return;
+        var bar = document.getElementById("approval-bar");
+        var msg = document.getElementById("approval-status");
+        var ok = document.getElementById("btn-approve");
+        var hold = document.getElementById("btn-hold");
+        var CHANGEABLE = ["確認待ち", "承認済み", "保留", "修正依頼", "修正済み（確認待ち）"];
+        bar.style.display = "block";
+
+        function show(status, note) {
+            var can = CHANGEABLE.indexOf(status) >= 0;
+            // シートの文字はそのまま文字として出す（HTMLとして読まない）
+            msg.textContent = "いまのステータス：";
+            var b = document.createElement("b");
+            b.textContent = status || "不明";
+            msg.appendChild(b);
+            if (note) msg.appendChild(document.createTextNode("　" + note));
+            ok.disabled = !can || status === "承認済み";
+            hold.disabled = !can || status === "保留";
+        }
+        // 合言葉をURLに載せないため、読むときも POST（action なし＝読むだけ）
+        function call(params) {
+            params.slug = CFG.slug; params.key = key;
+            return fetch(CFG.url, { method: "POST", body: new URLSearchParams(params) })
+                .then(function (r) { return r.json(); });
+        }
+        function send(action, label) {
+            ok.disabled = hold.disabled = true;
+            msg.textContent = label + "しています…";
+            call({ action: action }).then(function (res) {
+                if (res.ok) show(res.status, "（シートに反映しました）");
+                else show(res.status, "※" + res.error);
+            }).catch(function () { show("", "※通信できませんでした。少し待ってからもう一度押してください"); });
+        }
+        ok.onclick = function () {
+            if (confirm("承認すると、予定の日時に自動で投稿されます。承認してよいですか？")) send("approve", "承認");
+        };
+        hold.onclick = function () { send("hold", "保留に"); };
+        call({}).then(function (res) {
+            if (res.ok) show(res.status);
+            else { msg.textContent = "※" + res.error; }
+        }).catch(function () { msg.textContent = "※ステータスを読めませんでした"; });
+    })();
+    </script>"""
 
 
 def upload_html_to_github(html_content: str, post_datetime: str = "", version: str = "") -> str:
@@ -571,7 +687,7 @@ def register(
     sheet = get_sheet()
     files_str = ",".join(filenames)
     row = [post_datetime, menu_type, files_str, caption, hashtags, memo,
-           "確認待ち", preview_url]
+           "確認待ち", sheet_preview_url(preview_url)]
 
     all_values = sheet.get_all_values()
     target_row_num = None

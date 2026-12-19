@@ -191,16 +191,17 @@ EMPTY_REUSE_THEMES = {"reward"}
 
 # 投稿スタイル。content.json のトップレベル post_style に書く。省略時は standard。
 # create_post.py もここを import する（同じ一覧を2か所に持たない）。
-VALID_POST_STYLES = {"standard", "flipbook", "phrase", "mosaic"}
+VALID_POST_STYLES = {"standard", "flipbook", "phrase", "mosaic", "tezukuri"}
 # post_style 別の、content.json に書けるスライド枚数の上限。
 # Instagram の Graph API はカルーセル10枚が上限（アプリは20枚だがAPIは10枚）。
 # standard は末尾固定2枚が自動で付くので 6+2=8 枚、flipbook / phrase は
 # 固定2枚を付けない代わりに本体でその枠を使う。
-POST_STYLE_MAX_SLIDES = {"standard": 6, "flipbook": 10, "phrase": 9, "mosaic": 10}
+# tezukuri は末尾固定2枚（案Aの画像）を付けない代わりに、自前のCTAまで含めて8枚（standard の6+2と同じ）。
+POST_STYLE_MAX_SLIDES = {"standard": 6, "flipbook": 10, "phrase": 9, "mosaic": 10, "tezukuri": 8}
 # 末尾2枚（slide8 / slide7）を自動追加「しない」post_style。
 # 「standard のときだけ追加する」ではなく「この集合のときだけ抑止する」と書くことで、
 # 万一未知の値がすり抜けても既存挙動（固定2枚あり）に倒れる。
-NO_FOOTER_POST_STYLES = {"flipbook", "phrase", "mosaic"}
+NO_FOOTER_POST_STYLES = {"flipbook", "phrase", "mosaic", "tezukuri"}
 # post_style 別に、末尾のCTA以外のスライドで使ってよい型。
 # post_style は "flipbook" なのに中身が phrase 型、のような食い違い
 # （宣言と実体の二重の真実）を防ぐ。standard は従来どおり制限しない。
@@ -208,7 +209,22 @@ POST_STYLE_BODY_TYPES = {
     "flipbook": {"frame"},
     "phrase": {"phrase", "frame"},   # 導入に文字なしの1枚を置けるよう frame も許す
     "mosaic": {"tile"},
+    "tezukuri": {"pen_cover", "pen_notes", "pen_paper", "pen_vertical", "pen_versus", "pen_text",
+                 "dayori_cover", "dayori_voices", "dayori_manga", "dayori_test", "dayori_text",
+                 "memo_cover", "memo_check", "memo_report", "memo_receipt", "memo_text"},
 }
+# 手づくりデザイン（post_style: "tezukuri"・2026-12〜）のデザインごとの型。
+# 1つの投稿は1つのデザインにそろえ、最後の CTA は "layout" にデザイン名を書く。
+# 描画は tezukuri_render.py（HTML を Chrome で撮影）。ここは jinja2 を使わない
+# 場所（GitHub Actions からも読まれる）なので、型の一覧だけをここに置く。
+TEZUKURI_DESIGN_TYPES = {
+    "pen": {"pen_cover", "pen_notes", "pen_paper", "pen_vertical", "pen_versus", "pen_text"},
+    "dayori": {"dayori_cover", "dayori_voices", "dayori_manga", "dayori_test", "dayori_text"},
+    "memo": {"memo_cover", "memo_check", "memo_report", "memo_receipt", "memo_text"},
+}
+assert set().union(*TEZUKURI_DESIGN_TYPES.values()) == POST_STYLE_BODY_TYPES["tezukuri"]
+# cta の layout に書ける値（photo は案B、残りは手づくりデザイン）
+VALID_CTA_LAYOUTS = {"photo", *TEZUKURI_DESIGN_TYPES}
 # mosaic の区画数（3×3）。tile スライドはちょうどこの枚数にする。
 # 足りないと9枚目で一文も写真もそろわず、多いと区画からあふれる。
 # generate_carousel.py はここから格子の大きさを決める（同じ数を2か所に持たない）。
@@ -392,7 +408,18 @@ def check_image_positions(slides: list, content_path: str) -> list[tuple[bool, s
 # ここに無い型を書くと generate_carousel.py が KeyError で落ちるまで気づけないので、
 # 校閲の時点で止める（型名の typo は実行時エラーのメッセージが原因を指さない）。
 VALID_SLIDE_TYPES = {"cover", "text", "list", "price", "cta", "raw",
-                     "frame", "phrase", "tile"}
+                     "frame", "phrase", "tile",
+                     "pen_cover", "pen_notes", "pen_paper", "pen_vertical", "pen_versus", "pen_text",
+                     "dayori_cover", "dayori_voices", "dayori_manga", "dayori_test", "dayori_text",
+                     "memo_cover", "memo_check", "memo_report", "memo_receipt", "memo_text"}
+# 手づくりデザインで、見出しとして MIKI を書いてよいフィールド（それ以外は本文扱い）
+TEZUKURI_TITLE_KEYS = {"title", "type", "variant", "mark", "mark_box", "layout", "size",
+                       "highlight", "checked", "circle", "red", "face", "icon", "at", "arrow",
+                       "paper_top", "dim", "show_photo", "focus_x", "focus_y",
+                       # 画面に出ない背景の指定（写真名に「MIKI」が入るものがあり、本文と誤認しないよう外す）
+                       "bg_strategy", "bg_prompt", "bg_generate_reason", "reuse_source",
+                       "reuse_theme", "reuse_filename", "filename", "seed", "focus_y_reason",
+                       "smoke_alpha"}
 # 本文として一人称・MIKI表記を見るフィールド。
 # phrase 型には title が無く phrase が実質の本文なので、ここに入れないと
 # 「本文の一人称は私」「本文にMIKIを書かない」が新形式で効かない。
@@ -407,6 +434,11 @@ def check_slides(slides: list, post_style: str = "standard") -> list[tuple[bool,
         title = slide.get("title", "")
         body_keys = BODY_TEXT_KEYS
         body = " ".join(str(slide.get(k, "")) for k in body_keys)
+        if post_style == "tezukuri" and stype != "cta":
+            # 手づくりデザインは本文が notes / items / voices / panels などに散らばる。
+            # 見出し以外に表示される文字を全部まとめて「本文」として見る。
+            body = " ".join(_displayed_strings(
+                {k: v for k, v in slide.items() if k not in TEZUKURI_TITLE_KEYS}))
         items = slide.get("items", [])
         bg_prompt = slide.get("bg_prompt", "")
 
@@ -414,9 +446,11 @@ def check_slides(slides: list, post_style: str = "standard") -> list[tuple[bool,
         if layout is not None:
             if stype != "cta":
                 results.append((False, f"スライド{i}: layout は cta 型だけに書けます"))
-            elif layout != "photo":
+            elif layout not in VALID_CTA_LAYOUTS:
                 results.append((False, f"スライド{i}: layout=\"{layout}\" は不正です"
-                                       f"（\"photo\" のみ・省略で案A）"))
+                                       f"（{' / '.join(sorted(VALID_CTA_LAYOUTS))}・省略で案A）"))
+            elif layout in TEZUKURI_DESIGN_TYPES and post_style != "tezukuri":
+                results.append((False, f"スライド{i}: layout=\"{layout}\" は post_style=\"tezukuri\" の投稿でだけ使えます"))
 
         if stype not in VALID_SLIDE_TYPES:
             results.append((False,
@@ -517,7 +551,9 @@ def check_slides(slides: list, post_style: str = "standard") -> list[tuple[bool,
         else:
             results.append((True, f"末尾がCTAスライド（post_style={post_style}）✓"))
             # 案Bの投稿の最後だけクリーム帯になると質感が切り替わる
-            if slides[-1].get("layout") != "photo":
+            if post_style == "tezukuri":
+                results.extend(check_tezukuri_design(slides))
+            elif slides[-1].get("layout") != "photo":
                 results.append((False, f"post_style=\"{post_style}\" の最後のCTAに "
                                        f"\"layout\": \"photo\" がありません— 最後の1枚だけ質感が変わる"))
 
@@ -536,6 +572,24 @@ def check_slides(slides: list, post_style: str = "standard") -> list[tuple[bool,
             results.append((True, f"mosaic の tile {n_tiles}枚 ✓"))
 
     return results
+
+
+def check_tezukuri_design(slides: list) -> list[tuple[bool, str]]:
+    """手づくりデザインの投稿が1つのデザインにそろい、CTA の layout が同じデザインか。"""
+    designs = set()
+    for i, s in enumerate(slides, 1):
+        t = s.get("type")
+        if t == "cta":
+            d = s.get("layout") if s.get("layout") in TEZUKURI_DESIGN_TYPES else None
+        else:
+            d = next((k for k, v in TEZUKURI_DESIGN_TYPES.items() if t in v), None)
+        if d is None:
+            return [(False, f"スライド{i}: post_style=\"tezukuri\" で使えない型・layout です"
+                            f"（type=\"{t}\" / layout=\"{s.get('layout')}\"）")]
+        designs.add(d)
+    if len(designs) != 1:
+        return [(False, f"1つの投稿に複数のデザインが混ざっています: {' / '.join(sorted(designs))}")]
+    return [(True, f"手づくりデザイン（{designs.pop()}）でそろっている ✓")]
 
 
 # ───────── 試すこと（trial） ─────────
