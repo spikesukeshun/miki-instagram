@@ -226,24 +226,28 @@ def setup_github_pages():
 
 def generate_preview_html(filenames: list, caption: str, hashtags: str, post_datetime: str, subfolder: str = "",
                           ref: str = "", version: str = "", approval_url: str = None) -> str:
-    """スマホで見やすいプレビューHTMLを生成して文字列で返す
+    """スマホで見やすいプレビューHTMLを生成して文字列で返す（Instagramの投稿に近い見た目）
 
+    画像は横にスワイプ、キャプションは最初の数行だけ見せて「続きを読む」で開く。
     ref: 画像URLに使うコミットSHA。指定すると修正のたびに画像URLが変わり、キャッシュが残らない
     version: ページに埋め込む版。_wait_for_pages_update() が配信を確かめるのに使う
     approval_url: 承認ボタンの送り先。None なら環境変数、空文字ならボタンを出さない
     """
+    import html as _html
     if approval_url is None:
         approval_url = APPROVAL_WEBAPP_URL if approval_enabled() else ""
-    approve_box = (
-        '<p>内容を確認したら、画面の下の<br>「承認する」ボタンを押してください</p>'
-        '<div class="step">直してほしい所があるときは「保留にする」</div>'
-        if approval_url else
-        '<p>内容を確認したら<br>スプレッドシートで承認してください</p>'
-        '<div class="step">ステータス欄を「承認済み」に変更 →　GO！</div>')
     approval_html = _approval_bar_html(approval_url, _slug_from_datetime(post_datetime)) if approval_url else ""
     generated_at = datetime.now().strftime("%Y/%m/%d %H:%M")
+    when = post_datetime
+    try:
+        d = datetime.strptime(post_datetime, "%Y/%m/%d %H:%M")
+        when = f"{d.month}/{d.day}（{'月火水木金土日'[d.weekday()]}）{d.strftime('%H:%M')}"
+    except ValueError:
+        pass
 
-    images_html = ""
+    slides_html = ""
+    dots_html = ""
+    n = len(filenames)
     for i, filename in enumerate(filenames, 1):
         # filename が "slug/carousel_01.jpg" 形式の場合はそのまま使う
         # 旧形式（plain filename）の場合は subfolder を付与
@@ -257,140 +261,144 @@ def generate_preview_html(filenames: list, caption: str, hashtags: str, post_dat
             img_url = f"{RAW_ROOT}/{ref}/{path}"
         else:
             img_url = f"{RAW_BASE}/{path}?t={datetime.now().strftime('%Y%m%d%H%M%S')}"
-        images_html += f"""
-        <div class="image-card">
-            <div class="image-num">{i} / {len(filenames)}</div>
-            <img src="{img_url}" alt="スライド{i}" loading="lazy">
-        </div>"""
+        slides_html += f"""
+            <div class="slide"><img src="{img_url}" alt="スライド{i}" {'' if i <= 2 else 'loading="lazy"'}></div>"""
+        dots_html += f'<button class="dot{" on" if i == 1 else ""}" aria-label="{i}枚目"></button>'
 
-    # キャプションの改行をHTMLに変換
-    caption_html = caption.replace("\n", "<br>")
-    hashtags_html = hashtags.replace(" ", "&nbsp;")
+    caption_html = _html.escape(caption).replace("\n", "<br>")
+    hashtags_html = _html.escape(hashtags)
+    approve_box = (
+        '<p>内容を確認したら、画面の下の「承認する」を押してください。<br>直してほしい所があるときは「保留にする」。</p>'
+        if approval_url else
+        '<p>内容を確認したら、スプレッドシートのステータス欄を<br><b>「承認済み」</b>に変えてください。</p>')
 
     return f"""<!DOCTYPE html>
 <html lang="ja">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta http-equiv="Cache-Control" content="no-cache">
     <meta name="preview-version" content="{version}">
     <!-- 投稿前のプレビュー。GitHub Pages 上で誰でも開けるので検索結果には出さない。
          ⚠ robots.txt では防げない（プロジェクトページはサブパス配信のため）。 -->
     <meta name="robots" content="noindex, nofollow">
-    <title>投稿プレビュー - MIKI</title>
+    <meta name="theme-color" content="#FFFFFF">
+    <title>{when} の投稿プレビュー - MIKI</title>
     <style>
         * {{ box-sizing: border-box; margin: 0; padding: 0; }}
+        html {{ -webkit-text-size-adjust: 100%; }}
         body {{
-            background: #FFF9F5;
-            font-family: 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', sans-serif;
-            color: #3D1F2D;
+            background: #FFFFFF;
+            font-family: -apple-system, 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', sans-serif;
+            color: #262626;
             max-width: 480px;
             margin: 0 auto;
-            padding-bottom: {140 if approval_url else 40}px;
+            padding-bottom: calc({150 if approval_url else 40}px + env(safe-area-inset-bottom));
         }}
-        .header {{
+        .top {{
+            position: sticky; top: 0; z-index: 5;
+            background: rgba(255,255,255,0.96);
+            -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+            border-bottom: 1px solid #EFEFEF;
+            padding: calc(10px + env(safe-area-inset-top)) 16px 10px;
+            display: flex; align-items: center; gap: 10px;
+        }}
+        .avatar {{
+            width: 34px; height: 34px; border-radius: 50%; flex: none;
             background: linear-gradient(135deg, #E8A0B4, #C9A96E);
-            color: white;
-            padding: 24px 20px 20px;
-            text-align: center;
+            color: #fff; font-size: 9.5px; font-weight: bold; letter-spacing: 0.02em;
+            display: flex; align-items: center; justify-content: center;
         }}
-        .header h1 {{ font-size: 20px; margin-bottom: 6px; }}
-        .header .meta {{ font-size: 13px; opacity: 0.9; }}
-        .section-title {{
-            font-size: 13px;
-            color: #C9A96E;
-            font-weight: bold;
-            letter-spacing: 0.1em;
-            padding: 20px 16px 8px;
-            border-bottom: 1px solid #F0D9E0;
-            margin-bottom: 0;
+        .top .who {{ font-size: 14px; font-weight: bold; line-height: 1.3; }}
+        .top .when {{ font-size: 12px; color: #8E8E8E; }}
+        .top .badge {{
+            margin-left: auto; font-size: 11px; color: #C9607A;
+            border: 1px solid #F0C6D2; border-radius: 999px; padding: 3px 10px; white-space: nowrap;
         }}
-        .image-card {{
-            position: relative;
-            margin: 12px 16px;
-            border-radius: 12px;
-            overflow: hidden;
-            box-shadow: 0 2px 12px rgba(200,120,130,0.15);
+        .carousel {{ position: relative; background: #FAFAFA; }}
+        .track {{
+            display: flex; overflow-x: auto; scroll-snap-type: x mandatory;
+            -webkit-overflow-scrolling: touch; scrollbar-width: none;
         }}
-        .image-card img {{
-            width: 100%;
-            display: block;
+        .track::-webkit-scrollbar {{ display: none; }}
+        .slide {{ flex: 0 0 100%; scroll-snap-align: center; aspect-ratio: 4 / 5; }}
+        .slide img {{ width: 100%; height: 100%; object-fit: cover; display: block; }}
+        .count {{
+            position: absolute; top: 12px; right: 12px;
+            background: rgba(0,0,0,0.6); color: #fff; font-size: 12px;
+            padding: 4px 10px; border-radius: 999px; pointer-events: none;
         }}
-        .image-num {{
-            position: absolute;
-            top: 10px;
-            right: 10px;
-            background: rgba(0,0,0,0.45);
-            color: white;
-            font-size: 12px;
-            padding: 3px 10px;
-            border-radius: 20px;
+        .dots {{ display: flex; justify-content: center; gap: 5px; padding: 12px 0 4px; }}
+        .dot {{ width: 7px; height: 7px; border-radius: 50%; border: none; background: #DBDBDB; padding: 0; }}
+        .dot.on {{ background: #C9607A; }}
+        .hint {{ text-align: center; font-size: 11px; color: #A8A8A8; padding-bottom: 6px; }}
+        .body {{ padding: 6px 16px 0; font-size: 14px; line-height: 1.75; }}
+        .caption {{ overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; }}
+        .caption.open {{ display: block; }}
+        .more {{
+            background: none; border: none; color: #8E8E8E; font-size: 14px;
+            padding: 6px 0 2px; font-family: inherit;
         }}
-        .caption-box {{
-            margin: 4px 16px 0;
-            background: white;
-            border-radius: 12px;
-            padding: 16px;
-            font-size: 14px;
-            line-height: 1.8;
-            box-shadow: 0 1px 6px rgba(200,120,130,0.1);
+        .tags {{ color: #00376B; font-size: 13px; line-height: 1.7; margin-top: 10px; word-break: break-all; }}
+        .note {{
+            margin: 18px 16px 0; padding: 12px 14px; border-radius: 12px;
+            background: #FFF4F7; font-size: 12.5px; line-height: 1.7; color: #6B5360;
         }}
-        .hashtags {{
-            margin: 8px 16px 0;
-            background: white;
-            border-radius: 12px;
-            padding: 12px 16px;
-            font-size: 13px;
-            color: #5B8FCA;
-            line-height: 1.7;
-            box-shadow: 0 1px 6px rgba(200,120,130,0.1);
-        }}
-        .approve-box {{
-            margin: 20px 16px 0;
-            background: linear-gradient(135deg, #FFF0F5, #FFF8EC);
-            border: 1.5px solid #E8A0B4;
-            border-radius: 12px;
-            padding: 16px;
-            text-align: center;
-        }}
-        .approve-box p {{ font-size: 13px; line-height: 1.7; color: #3D1F2D; }}
-        .approve-box .step {{
-            font-size: 14px;
-            font-weight: bold;
-            color: #C9607A;
-            margin-top: 10px;
-        }}
-        .footer {{
-            text-align: center;
-            font-size: 11px;
-            color: #B0969F;
-            margin-top: 24px;
-            padding: 0 16px;
-        }}
+        .footer {{ text-align: center; font-size: 11px; color: #B0B0B0; margin-top: 16px; }}
     </style>
 </head>
 <body>
-    <div class="header">
-        <h1>📸 投稿プレビュー</h1>
-        <div class="meta">投稿予定: {post_datetime}　|　全{len(filenames)}枚</div>
+    <div class="top">
+        <div class="avatar">MIKI</div>
+        <div>
+            <div class="who">投稿プレビュー</div>
+            <div class="when">{when} に投稿予定</div>
+        </div>
+        <div class="badge">全{n}枚</div>
     </div>
 
-    <div class="section-title">▼ 画像確認</div>
-    {images_html}
+    <div class="carousel">
+        <div class="track" id="track">{slides_html}
+        </div>
+        <div class="count" id="count">1 / {n}</div>
+    </div>
+    <div class="dots" id="dots">{dots_html}</div>
+    <div class="hint">← 横にスワイプして次の画像へ →</div>
 
-    <div class="section-title">▼ キャプション</div>
-    <div class="caption-box">{caption_html}</div>
-
-    <div class="section-title">▼ ハッシュタグ</div>
-    <div class="hashtags">{hashtags_html}</div>
-
-    <div class="approve-box">
-        {approve_box}
+    <div class="body">
+        <div class="caption" id="caption">{caption_html}</div>
+        <button class="more" id="more">続きを読む</button>
+        <div class="tags">{hashtags_html}</div>
     </div>
 
-    <div class="footer">
-        <p>プレビュー生成日時: {generated_at}</p>
-    </div>
+    <div class="note approve-box">{approve_box}</div>
+
+    <div class="footer">プレビュー作成: {generated_at}</div>
+
+    <script>
+    (function () {{
+        var track = document.getElementById("track");
+        var count = document.getElementById("count");
+        var dots = document.querySelectorAll("#dots .dot");
+        var n = dots.length;
+        function index() {{ return Math.round(track.scrollLeft / track.clientWidth); }}
+        track.addEventListener("scroll", function () {{
+            var i = Math.min(n - 1, Math.max(0, index()));
+            count.textContent = (i + 1) + " / " + n;
+            for (var k = 0; k < n; k++) dots[k].classList.toggle("on", k === i);
+        }}, {{ passive: true }});
+        for (var k = 0; k < n; k++) (function (k) {{
+            dots[k].onclick = function () {{ track.scrollTo({{ left: k * track.clientWidth, behavior: "smooth" }}); }};
+        }})(k);
+        var cap = document.getElementById("caption");
+        var more = document.getElementById("more");
+        if (cap.scrollHeight <= cap.clientHeight + 2) more.style.display = "none";
+        more.onclick = function () {{
+            var open = cap.classList.toggle("open");
+            more.textContent = open ? "閉じる" : "続きを読む";
+        }};
+    }})();
+    </script>
 {approval_html}
 </body>
 </html>"""

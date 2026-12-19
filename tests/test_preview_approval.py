@@ -25,7 +25,7 @@ class ApprovalBarTest(unittest.TestCase):
     def test_no_bar_without_endpoint(self):
         html = page(approval_url="")
         self.assertNotIn('id="approval-bar"', html)
-        self.assertIn("ステータス欄を「承認済み」に変更", html)
+        self.assertIn("ステータス欄を", html)
 
     def test_key_never_written_into_page(self):
         with mock.patch.object(rp, "APPROVAL_WEBAPP_URL", URL), mock.patch.object(rp, "APPROVAL_KEY", KEY):
