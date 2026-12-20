@@ -1,0 +1,29 @@
+name: 鍵の期限のお知らせ
+
+# 「修正を頼む」に使う2つの鍵は1年で切れ、自動では更新できない（ブラウザでのログインと承認が要る）。
+# 期限の30日前から、毎週月曜にしゅんすけさんの LINE へ知らせる。
+# 期限の日付はリポジトリの変数（Settings → Secrets and variables → Actions → Variables）に置く:
+#   EXPIRY_CLAUDE_TOKEN    … CLAUDE_CODE_OAUTH_TOKEN（claude setup-token）の期限  例: 2027-12-20
+#   EXPIRY_DISPATCH_TOKEN  … Apps Script の GITHUB_DISPATCH_TOKEN（GitHub の Fine-grained token）の期限
+# 更新したら、その変数の日付も新しい期限に書き換える（手順は apps_script/README.md）。
+on:
+  schedule:
+    - cron: "0 0 * * 1"   # 毎週月曜 9:00 JST
+  workflow_dispatch:
+
+jobs:
+  remind:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -q requests python-dotenv
+      - name: 期限が近ければ LINE で知らせる
+        env:
+          LINE_CHANNEL_ACCESS_TOKEN: ${{ secrets.LINE_CHANNEL_ACCESS_TOKEN }}
+          LINE_USER_ID_SHUNSUKE: ${{ secrets.LINE_USER_ID_SHUNSUKE }}
+          EXPIRY_CLAUDE_TOKEN: ${{ vars.EXPIRY_CLAUDE_TOKEN }}
+          EXPIRY_DISPATCH_TOKEN: ${{ vars.EXPIRY_DISPATCH_TOKEN }}
+        run: python token_reminder.py

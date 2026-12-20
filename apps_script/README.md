@@ -75,3 +75,18 @@
 
 「デプロイ」→「デプロイを管理」→ 鉛筆 → バージョン「新バージョン」→「デプロイ」。
 URL は変わらない（「新しいデプロイ」を作ると URL が変わるので、`~/.zshrc` も直すことになる）。
+
+## 鍵の期限（1年）と更新
+
+「修正を頼む」に使う2つの鍵は1年で切れる。ブラウザでのログインと承認が要るので、自動では更新できない。
+期限の30日前から毎週月曜に、しゅんすけさんの LINE へお知らせが届く（`.github/workflows/token_reminder.yml`）。
+期限の日付はリポジトリの変数 `EXPIRY_CLAUDE_TOKEN` / `EXPIRY_DISPATCH_TOKEN`（YYYY-MM-DD）に置く。
+
+- Claude の合言葉（`CLAUDE_CODE_OAUTH_TOKEN`）：**Mac の「ターミナル」アプリで**（チャットの入力欄ではなく）
+  `claude setup-token` → 表示は2行に分かれるので2行ともコピー →
+  `pbpaste | tr -d '[:space:]' | env -u GITHUB_TOKEN gh secret set CLAUDE_CODE_OAUTH_TOKEN --repo spikesukeshun/miki-instagram`
+- GitHub の合図用の鍵（`GITHUB_DISPATCH_TOKEN`）：GitHub の Fine-grained tokens で `miki-revise-dispatch` を「Regenerate」→
+  Apps Script のスクリプト プロパティを編集して値を差し替える（公開のやり直しは要らない）
+- 更新したら変数の日付も書き換える：`env -u GITHUB_TOKEN gh variable set EXPIRY_CLAUDE_TOKEN --body 2028-12-20 --repo spikesukeshun/miki-instagram`
+- 切れたときの症状：Claude の合言葉 → 修正が「失敗」になり失敗の LINE が届く。GitHub の鍵 → 「修正依頼」タブに「送信失敗」と出て、
+  プレビューに「自動の修正を始められませんでした」と出る（LINE は届かない）
