@@ -112,7 +112,8 @@ jobs:
         env:
           LINE_CHANNEL_ACCESS_TOKEN: ${{ secrets.LINE_CHANNEL_ACCESS_TOKEN }}
           LINE_USER_ID_SHUNSUKE: ${{ secrets.LINE_USER_ID_SHUNSUKE }}
-          LINE_USER_ID_MIKI: ${{ secrets.LINE_USER_ID_MIKI }}
+          # 試すとき：リポジトリの変数 REVISE_TEST_SHUNSUKE_ONLY=true の間は、しゅんすけさんにだけ送る
+          LINE_USER_ID_MIKI: ${{ vars.REVISE_TEST_SHUNSUKE_ONLY != 'true' && secrets.LINE_USER_ID_MIKI || '' }}
         run: python revise_job.py send-asks
 
       # Claude が最後まで成功したときだけ、直し終わった分の content だけを保存する
@@ -137,7 +138,8 @@ jobs:
         env:
           LINE_CHANNEL_ACCESS_TOKEN: ${{ secrets.LINE_CHANNEL_ACCESS_TOKEN }}
           LINE_USER_ID_SHUNSUKE: ${{ secrets.LINE_USER_ID_SHUNSUKE }}
-          LINE_USER_ID_MIKI: ${{ secrets.LINE_USER_ID_MIKI }}
+          # 試すとき：リポジトリの変数 REVISE_TEST_SHUNSUKE_ONLY=true の間は、しゅんすけさんにだけ送る
+          LINE_USER_ID_MIKI: ${{ vars.REVISE_TEST_SHUNSUKE_ONLY != 'true' && secrets.LINE_USER_ID_MIKI || '' }}
         run: python revise_job.py finish
 
       - name: 終わらなかった依頼を「失敗」にして知らせる
@@ -145,5 +147,6 @@ jobs:
         env:
           LINE_CHANNEL_ACCESS_TOKEN: ${{ secrets.LINE_CHANNEL_ACCESS_TOKEN }}
           LINE_USER_ID_SHUNSUKE: ${{ secrets.LINE_USER_ID_SHUNSUKE }}
-          LINE_USER_ID_MIKI: ${{ secrets.LINE_USER_ID_MIKI }}
+          # 試すとき：リポジトリの変数 REVISE_TEST_SHUNSUKE_ONLY=true の間は、しゅんすけさんにだけ送る
+          LINE_USER_ID_MIKI: ${{ vars.REVISE_TEST_SHUNSUKE_ONLY != 'true' && secrets.LINE_USER_ID_MIKI || '' }}
         run: python revise_job.py fail
