@@ -34,8 +34,17 @@ W, H = 1080, 1350
 HERE = os.path.dirname(os.path.abspath(__file__))
 TEMPLATE_DIR = os.path.join(HERE, "templates")
 FONT_DIR = os.path.join(HERE, "fonts", "tezukuri")
-CHROME = os.environ.get(
-    "TEZUKURI_CHROME", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome")
+# 使う Chrome。環境変数 TEZUKURI_CHROME（GitHub Actions はこれ）→ 画面なし専用の Chrome
+# （Google の Chrome for Testing の chrome-headless-shell）→ ふだんの Chrome の順。
+# ふだんの Chrome を画面なしで動かしても、Mac の Dock の「最近使ったアプリ」に
+# Chrome が増えていく（2026-12-21 に指摘）。画面なし専用の版はアプリ扱いされないので出ない。
+# 入れ方: rules/carousel-design.md の「手づくりデザイン」
+HEADLESS_SHELL = os.path.expanduser(
+    "~/Library/Application Support/miki-instagram/"
+    "chrome-headless-shell-mac-x64/chrome-headless-shell")
+CHROME = os.environ.get("TEZUKURI_CHROME") or (
+    HEADLESS_SHELL if os.path.exists(HEADLESS_SHELL)
+    else "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome")
 
 # 文字を縮めてよい下限（テンプレートの既定サイズに対する倍率）。
 # これより小さくしないと入らない文章は、スマホで読めないので止める。
