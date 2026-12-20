@@ -3,6 +3,12 @@
 プレビューページの下に付いてくる「承認する」「保留にする」ボタンを押すと、
 シートのステータス（G列）が「承認済み」「保留」に変わる。その受け口が `approval.gs`。
 
+「修正を頼む」に指示を書いて送ると、ステータスが「修正依頼」になり、指示の文が「修正依頼」タブに残る。
+同時に GitHub Actions（`.github/workflows/revise.yml`）が動き、Claude Code がいつもの修正の手順
+（content.json → create_post.py → 目視 → review_post.py --revision）で直す。
+終わると「修正済み（確認待ち）」にして、LINE で2人（しゅんすけさん・MIKIさん）に知らせる。
+指示があいまいなときは直さずに、LINE で確認を返す（`revise_job.py ask`）。
+
 - 書き換えるのは G列だけ（A〜H の決まりは変わらない）
 - 「投稿済み」「エラー：…」の行と、投稿日時を過ぎた行は変えない
 - 合言葉（`APPROVAL_KEY`）が合わない呼び出しは何もしない
@@ -41,9 +47,26 @@
    /usr/bin/python3 refresh_preview.py --from 2026/12/21
    ```
 
+## 「修正を頼む」を使うための準備（1回だけ）
+
+1. GitHub の Secrets（リポジトリの Settings → Secrets and variables → Actions）に4つ入れる
+   - `CLAUDE_CODE_OAUTH_TOKEN` … ターミナルで `claude setup-token` を実行して出る値（Claude の契約で動く）
+   - `APPROVAL_WEBAPP_URL` / `APPROVAL_KEY` … `~/.zshrc` と同じ値（直したプレビューにもボタンを付けるため）
+   - 値はチャットやコミットに貼らない。`gh secret set 名前` で入れると画面に出ない
+2. GitHub で「Fine-grained personal access token」を作る
+   - Repository access: このリポジトリだけ / Permissions: **Actions = Read and write** だけ
+3. Apps Script の「プロジェクトの設定」→ スクリプト プロパティに `GITHUB_DISPATCH_TOKEN` として2の鍵を入れる
+4. `approval.gs` を貼り直して、下の「`approval.gs` を直したとき」の手順で新バージョンにする
+   （外へ通信する許可が増えるので、アクセスの承認がもう一度出る）
+
+- 依頼の中身は合図に載せない。公開リポジトリの実行記録に残さないため、ワークフローが「修正依頼」タブを読みに行く
+- 同時に2本は動かない。続けて送った依頼は、前の分が終わってからまとめて直す
+- 直している間（「修正依頼」の間）は「承認する」を押せない。直す前の内容が投稿されるのを防ぐため
+- 途中で止まったときは「修正依頼」のまま（自動では投稿されない）にして、LINE で知らせる
+
 ## 合言葉を変えたいとき
 
-スクリプト プロパティと `~/.zshrc` の `APPROVAL_KEY` を両方変えて、6 をやり直す。
+スクリプト プロパティと `~/.zshrc` と GitHub の Secrets の `APPROVAL_KEY` を3か所とも変えて、6 をやり直す。
 古い合言葉の付いたURLは使えなくなる（ボタンを押すと「合言葉が違います」と出る）。
 
 ## `approval.gs` を直したとき

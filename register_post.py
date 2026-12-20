@@ -268,7 +268,7 @@ def generate_preview_html(filenames: list, caption: str, hashtags: str, post_dat
     caption_html = _html.escape(caption).replace("\n", "<br>")
     hashtags_html = _html.escape(hashtags)
     approve_box = (
-        '<p>内容を確認したら、画面の下の「承認する」を押してください。<br>直してほしい所があるときは「保留にする」。</p>'
+        '<p>内容を確認したら、画面の下の「承認する」を押してください。<br>直してほしい所があるときは「修正を頼む」に書いて送ってください。<br>直し終わるとLINEでお知らせします。</p>'
         if approval_url else
         '<p>内容を確認したら、スプレッドシートのステータス欄を<br><b>「承認済み」</b>に変えてください。</p>')
 
@@ -405,7 +405,10 @@ def generate_preview_html(filenames: list, caption: str, hashtags: str, post_dat
 
 
 def _approval_bar_html(approval_url: str, slug: str) -> str:
-    """画面の下に付いてくる「承認する」「保留にする」ボタン。
+    """画面の下に付いてくる「修正を頼む」「保留にする」「承認する」ボタン。
+
+    「修正を頼む」は指示の文を Apps Script に送る。Apps Script が「修正依頼」タブに残し、
+    GitHub Actions（revise.yml）で Claude Code が直して、終わったら LINE で知らせる。
 
     合言葉はページに書かず、URLの #k=... から読む（一度開けばこの端末に覚える）。
     合言葉が無い端末では、バーを出さない（見るだけのページになる）。
@@ -427,13 +430,31 @@ def _approval_bar_html(approval_url: str, slug: str) -> str:
         .approval-bar .approve { background: #C9607A; color: #fff; }
         .approval-bar .hold { background: #F3ECE6; color: #6B5360; }
         .approval-bar button:disabled { opacity: 0.4; cursor: default; }
+        .approval-bar .revise { background: #fff; color: #8A4B5E; border: 1.5px solid #E2C2CC; }
+        .approval-bar .buttons button { font-size: 14px; }
+        .revise-box { display: none; }
+        .revise-box textarea { width: 100%; box-sizing: border-box; min-height: 96px; resize: vertical;
+            border: 1px solid #E2C2CC; border-radius: 12px; padding: 10px 12px; font-size: 16px;
+            font-family: inherit; color: #3D1F2D; margin-bottom: 4px; }
+        .revise-box .count { font-size: 11px; color: #9B8590; text-align: right; margin-bottom: 8px; }
+        .revise-box .send { background: #8A4B5E; color: #fff; }
     </style>
     <div class="approval-bar" id="approval-bar">
         <div class="inner">
             <div class="status" id="approval-status">ステータスを確認しています…</div>
-            <div class="buttons">
+            <div class="buttons" id="main-buttons">
+                <button class="revise" id="btn-revise" disabled>修正を頼む</button>
                 <button class="hold" id="btn-hold" disabled>保留にする</button>
                 <button class="approve" id="btn-approve" disabled>承認する</button>
+            </div>
+            <div class="revise-box" id="revise-box">
+                <textarea id="revise-text" maxlength="1000"
+                    placeholder="直してほしいことを書いてください（例：2枚目のタイトルを「〜」に変えて）"></textarea>
+                <div class="count" id="revise-count">0 / 1000</div>
+                <div class="buttons">
+                    <button class="hold" id="btn-revise-cancel">やめる</button>
+                    <button class="send" id="btn-revise-send">送る</button>
+                </div>
             </div>
         </div>
     </div>
@@ -451,6 +472,11 @@ def _approval_bar_html(approval_url: str, slug: str) -> str:
         var msg = document.getElementById("approval-status");
         var ok = document.getElementById("btn-approve");
         var hold = document.getElementById("btn-hold");
+        var rev = document.getElementById("btn-revise");
+        var box = document.getElementById("revise-box");
+        var mainBtns = document.getElementById("main-buttons");
+        var txt = document.getElementById("revise-text");
+        var count = document.getElementById("revise-count");
         var CHANGEABLE = ["確認待ち", "承認済み", "保留", "修正依頼", "修正済み（確認待ち）"];
         bar.style.display = "block";
 
@@ -462,8 +488,10 @@ def _approval_bar_html(approval_url: str, slug: str) -> str:
             b.textContent = status || "不明";
             msg.appendChild(b);
             if (note) msg.appendChild(document.createTextNode("　" + note));
-            ok.disabled = !can || status === "承認済み";
+            // 直している間に承認すると、直す前の内容が投稿されうるので押せなくする
+            ok.disabled = !can || status === "承認済み" || status === "修正依頼";
             hold.disabled = !can || status === "保留";
+            rev.disabled = !can;
         }
         // 合言葉をURLに載せないため、読むときも POST（action なし＝読むだけ）
         function call(params) {
@@ -471,11 +499,18 @@ def _approval_bar_html(approval_url: str, slug: str) -> str:
             return fetch(CFG.url, { method: "POST", body: new URLSearchParams(params) })
                 .then(function (r) { return r.json(); });
         }
-        function send(action, label) {
-            ok.disabled = hold.disabled = true;
+        function openBox(open) {
+            box.style.display = open ? "block" : "none";
+            mainBtns.style.display = open ? "none" : "flex";
+            if (open) txt.focus();
+        }
+        function send(action, label, extra) {
+            ok.disabled = hold.disabled = rev.disabled = true;
             msg.textContent = label + "しています…";
-            call({ action: action }).then(function (res) {
-                if (res.ok) show(res.status, "（シートに反映しました）");
+            var params = { action: action };
+            if (extra) for (var k in extra) params[k] = extra[k];
+            call(params).then(function (res) {
+                if (res.ok) show(res.status, res.note ? "（" + res.note + "）" : "（シートに反映しました）");
                 else show(res.status, "※" + res.error);
             }).catch(function () { show("", "※通信できませんでした。少し待ってからもう一度押してください"); });
         }
@@ -483,6 +518,17 @@ def _approval_bar_html(approval_url: str, slug: str) -> str:
             if (confirm("承認すると、予定の日時に自動で投稿されます。承認してよいですか？")) send("approve", "承認");
         };
         hold.onclick = function () { send("hold", "保留に"); };
+        rev.onclick = function () { openBox(true); };
+        document.getElementById("btn-revise-cancel").onclick = function () { openBox(false); };
+        txt.oninput = function () { count.textContent = txt.value.length + " / 1000"; };
+        document.getElementById("btn-revise-send").onclick = function () {
+            var t = txt.value.trim();
+            if (!t) { txt.focus(); return; }
+            if (!confirm("この内容で修正を頼みますか？\\n直し終わるまで、この投稿は「修正依頼」になります。")) return;
+            openBox(false);
+            send("revise", "修正を頼んで", { text: t });
+            txt.value = ""; count.textContent = "0 / 1000";
+        };
         call({}).then(function (res) {
             if (res.ok) show(res.status);
             else { msg.textContent = "※" + res.error; }

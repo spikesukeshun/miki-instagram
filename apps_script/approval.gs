@@ -8,14 +8,20 @@
  *   - 合言葉（スクリプト プロパティ APPROVAL_KEY）が合わない呼び出しは何もしない
  *   - 書き換えるのは G列（ステータス）だけ。A〜H 以外の列には触らない
  *   - 「投稿済み」「エラー：…」の行と、投稿日時を過ぎた行は変えない
- *   - 変えてよい値は「承認済み」「保留」の2つだけ
+ *   - 変えてよい値は「承認済み」「保留」「修正依頼」の3つだけ
+ *   - 「修正依頼」のときは、指示の文を「修正依頼」タブに残し、GitHub Actions（revise.yml）に合図を送る。
+ *     合図に使う鍵はスクリプト プロパティ GITHUB_DISPATCH_TOKEN（Actions を動かす権限だけの鍵）
  */
 
 var SHEET_NAME = 'シート1';
 var COL_DATETIME = 1;   // A
 var COL_STATUS = 7;     // G
 var COL_PREVIEW = 8;    // H
-var ACTIONS = { approve: '承認済み', hold: '保留' };
+var ACTIONS = { approve: '承認済み', hold: '保留', revise: '修正依頼' };
+var REVISE_TAB = '修正依頼';  // 列: A=受付日時 B=投稿日時 C=指示 D=状態 E=メモ（revise_job.py と同じ）
+var REVISE_MAX = 1000;
+var REPO = 'spikesukeshun/miki-instagram';
+var WORKFLOW = 'revise.yml';
 var CHANGEABLE = ['確認待ち', '承認済み', '保留', '修正依頼', '修正済み（確認待ち）'];
 
 // 合言葉が URL に残らないよう、読むときも書くときも POST で受ける（action が無ければ読むだけ）
@@ -62,12 +68,60 @@ function handle_(e, write) {
       if (parseDate_(dt) <= new Date()) {
         return { ok: false, error: '投稿日時を過ぎているので変えられません', status: status };
       }
+      if (p.action === 'approve' && status === '修正依頼') {
+        // 直している途中に承認すると、直す前の内容が投稿されうる
+        return { ok: false, error: '修正の途中なので、直し終わってから承認してください', status: status };
+      }
+      if (p.action === 'revise') {
+        var text = String(p.text || '').trim();
+        if (!text) return { ok: false, error: '直してほしいことを書いてください', status: status };
+        if (text.length > REVISE_MAX) return { ok: false, error: REVISE_MAX + '文字以内で書いてください', status: status };
+        sheet.getRange(row, COL_STATUS).setValue(next);
+        var tab = reviseTab_();
+        tab.appendRow([Utilities.formatDate(new Date(), 'Asia/Tokyo', 'yyyy/MM/dd HH:mm'), "'" + dt, text, '受付', '']);
+        var sent = dispatch_();
+        if (!sent.ok) {
+          tab.getRange(tab.getLastRow(), 4, 1, 2).setValues([['送信失敗', sent.error]]);
+          return { ok: true, status: next, datetime: dt,
+                   note: '受け付けましたが、自動の修正を始められませんでした（' + sent.error + '）' };
+        }
+        return { ok: true, status: next, datetime: dt, note: '受け付けました。直し終わったらLINEでお知らせします' };
+      }
       sheet.getRange(row, COL_STATUS).setValue(next);
       return { ok: true, status: next, datetime: dt };
     }
     return { ok: false, error: 'シートに見つかりません' };
   } finally {
     lock.releaseLock();
+  }
+}
+
+function reviseTab_() {
+  var book = SpreadsheetApp.getActive();
+  var tab = book.getSheetByName(REVISE_TAB);
+  if (!tab) {
+    tab = book.insertSheet(REVISE_TAB);
+    tab.appendRow(['受付日時', '投稿日時', '指示', '状態', 'メモ']);
+    tab.setFrozenRows(1);
+  }
+  return tab;
+}
+
+// GitHub Actions の revise.yml を動かす。依頼の中身は送らない（ワークフローが「修正依頼」タブを読む）
+function dispatch_() {
+  var token = PropertiesService.getScriptProperties().getProperty('GITHUB_DISPATCH_TOKEN');
+  if (!token) return { ok: false, error: 'GitHub の鍵が未設定' };
+  try {
+    var res = UrlFetchApp.fetch('https://api.github.com/repos/' + REPO + '/actions/workflows/' + WORKFLOW + '/dispatches', {
+      method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+      headers: { Authorization: 'Bearer ' + token, Accept: 'application/vnd.github+json',
+                 'X-GitHub-Api-Version': '2022-11-28' },
+      payload: JSON.stringify({ ref: 'main' })
+    });
+    var code = res.getResponseCode();
+    return code === 204 ? { ok: true } : { ok: false, error: 'GitHub ' + code };
+  } catch (err) {
+    return { ok: false, error: '通信エラー' };
   }
 }
 

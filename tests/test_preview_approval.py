@@ -21,6 +21,12 @@ class ApprovalBarTest(unittest.TestCase):
         self.assertIn('"slug": "2026-12-21-2200"', html)
         self.assertIn("承認する", html)
         self.assertIn("保留にする", html)
+        self.assertIn("修正を頼む", html)
+        self.assertIn('id="revise-text"', html)
+        self.assertIn('send("revise"', html)
+        # 確認の文の改行は JS の \\n のまま（本物の改行になると script が壊れる）
+        self.assertIn("修正を頼みますか？\\n直し終わるまで", html)
+        self.assertIn('status === "修正依頼"', html)
 
     def test_no_bar_without_endpoint(self):
         html = page(approval_url="")
