@@ -45,6 +45,7 @@ Python 3.11+ / Meta Graph API / Google Sheets（gspread）/ Google Drive（背�
 | `deliver_reel.py` | リールをLINE配信（手動投稿用）|
 | `refresh_preview.py` | 登録済みの投稿のプレビューページを作り直す（画像はそのまま）|
 | `revise_job.py` | プレビューの「修正を頼む」から届いた依頼の受け取り・完了・確認のLINE通知（`revise.yml` から使う）|
+| `token_reminder.py` | 「修正を頼む」の鍵の期限が近いと LINE で知らせる（`token_reminder.yml` から毎週）|
 | `apps_script/` | プレビューの「承認する」「保留にする」ボタンの受け口（Apps Script・設定手順は README）|
 | `preview_drive_videos.py` | Drive「動画」のコマをシート化して目視確認（案B・flipbook の題材選び）|
 | `video_frames.py` | 動画から等間隔のコマを切り出す（ffmpeg）|
