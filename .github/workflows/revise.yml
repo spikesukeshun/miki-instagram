@@ -6,7 +6,8 @@ name: プレビューからの修正依頼
 #
 # 順番が大事:
 #   直す（シート1は「修正依頼」のまま）→ 直した content を main に保存 → 保存できた分だけ
-#   「修正済み（確認待ち）」にして LINE。途中で止まった分は「失敗」にして LINE（承認済みにはしない）。
+#   「修正済み（確認待ち）」にして LINE。保存できなかった投稿はプレビュー・画像・シート1を直す前に戻し、
+#   途中で止まった分は「失敗」にして LINE（承認済みにはしない）。
 on:
   workflow_dispatch:
 
@@ -146,6 +147,7 @@ jobs:
 
       # Claude が最後まで成功したときだけ、直し終わった分の content だけを保存する
       - name: 直した content を main に保存
+        id: save
         if: success() && steps.check.outputs.count != '0'
         run: |
           files=$(python revise_job.py done-files)
@@ -172,6 +174,15 @@ jobs:
           # 試すとき：リポジトリの変数 REVISE_TEST_SHUNSUKE_ONLY=true の間は、しゅんすけさんにだけ送る
           LINE_USER_ID_MIKI: ${{ vars.REVISE_TEST_SHUNSUKE_ONLY != 'true' && secrets.LINE_USER_ID_MIKI || '' }}
         run: python revise_job.py finish
+
+      # 直している間に create_post.py がプレビュー・画像（main）・シート1を書き換えている。
+      # content を保存できなかった投稿は、それらを直す前（list が控えた状態）に戻す。
+      # 戻さないと「プレビューと投稿される画像は途中まで直したもの、content は直す前」になる
+      - name: 保存できなかった投稿のプレビュー・画像・シートを直す前に戻す
+        if: always() && steps.check.outputs.count != '0'
+        env:
+          SAVED: ${{ steps.save.outcome == 'success' }}
+        run: python revise_job.py rollback --saved "$SAVED"
 
       - name: 終わらなかった依頼を「失敗」にして知らせる
         if: always() && steps.check.outputs.count != '0'

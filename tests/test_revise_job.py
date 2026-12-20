@@ -73,5 +73,87 @@ class TestReviseJob(unittest.TestCase):
         self.assertEqual(rj.short("あ" * 12, 10), "あ" * 10 + "…")
 
 
+class TestRollback(unittest.TestCase):
+    """途中で止まったときに、プレビュー・画像・シートを直す前に戻す部分。"""
+
+    def test_targets_skip_saved_posts(self):
+        posts = ["2026/12/21 22:00", "2026/12/24 21:00"]
+        done = [{"post_datetime": "2026/12/21 22:00"}]
+        self.assertEqual(rj.rollback_targets(posts, done, saved=True), ["2026/12/24 21:00"])
+        # 保存できなかったら、直し終わりの印があっても全部戻す
+        self.assertEqual(rj.rollback_targets(posts, done, saved=False), posts)
+
+    def test_restore_fields(self):
+        before = ["2026/12/21 22:00", "m", "a.jpg", "前のキャプション", "#a", "メモ", "修正依頼", "URL1"]
+        now = ["2026/12/21 22:00", "m", "a.jpg", "途中のキャプション", "#a", "メモ", "修正依頼", "URL2"]
+        self.assertEqual(rj.restore_fields(before, now), {"caption": "前のキャプション", "preview_url": "URL1"})
+        self.assertEqual(rj.restore_fields(before, before), {})
+        # 直している間に誰かがステータスを変えたら触らない
+        self.assertIsNone(rj.restore_fields(before, now[:6] + ["保留", "URL2"]))
+
+    def test_fail_message_says_rolled_back(self):
+        items = [{"post_datetime": "2026/12/24 21:00", "instruction": "x"}]
+        self.assertIn("前の状態に戻しています", rj.fail_message(items, rolled_back=True))
+        self.assertNotIn("前の状態に戻しています", rj.fail_message(items))
+
+    def test_restore_repo_with_local_origin(self):
+        import os
+        import subprocess
+        import tempfile
+        tmp = tempfile.mkdtemp()
+        origin, work = os.path.join(tmp, "origin.git"), os.path.join(tmp, "work")
+
+        def git(*a, cwd=work):
+            return subprocess.run(["git", *a], cwd=cwd, check=True, capture_output=True, text=True).stdout.strip()
+
+        def write(path, text):
+            full = os.path.join(work, path)
+            os.makedirs(os.path.dirname(full), exist_ok=True)
+            with open(full, "w", encoding="utf-8") as f:
+                f.write(text)
+
+        subprocess.run(["git", "init", "-q", "--bare", "-b", "main", origin], check=True)
+        subprocess.run(["git", "clone", "-q", origin, work], check=True, capture_output=True)
+        git("config", "user.name", "t"); git("config", "user.email", "t@example.invalid")
+        git("checkout", "-q", "-b", "main")
+        write("generated/2026-12-21-2200/carousel_01.jpg", "前の1")
+        write("generated/2026-12-21-2200/carousel_02.jpg", "前の2")
+        write("docs/2026-12-21-2200/index.html", "前のプレビュー")
+        write("generated/2026-12-24-2100/carousel_01.jpg", "別の投稿")
+        git("add", "-A"); git("commit", "-q", "-m", "before"); git("push", "-q", "origin", "main")
+        before = git("rev-parse", "HEAD")
+        # 直している間の書き換え（create_post.py が API で main に上げる分）
+        write("generated/2026-12-21-2200/carousel_01.jpg", "途中の1")
+        write("generated/2026-12-21-2200/carousel_03.jpg", "途中で増えた3")
+        write("docs/2026-12-21-2200/index.html", "途中のプレビュー")
+        write("generated/2026-12-24-2100/carousel_01.jpg", "別の投稿の正しい更新")
+        git("add", "-A"); git("commit", "-q", "-m", "midway"); git("push", "-q", "origin", "main")
+        git("reset", "-q", "--hard", before)   # 作業中のチェックアウトは古いままでもよい
+
+        cwd = os.getcwd()
+        os.chdir(work)
+        try:
+            changed = rj._restore_repo(before, ["2026-12-21-2200"])
+        finally:
+            os.chdir(cwd)
+        self.assertEqual(sorted(changed), ["docs/2026-12-21-2200/index.html",
+                                           "generated/2026-12-21-2200/carousel_01.jpg",
+                                           "generated/2026-12-21-2200/carousel_03.jpg"])
+        git("fetch", "-q", "origin")
+        show = lambda f: git("show", f"origin/main:{f}")
+        self.assertEqual(show("generated/2026-12-21-2200/carousel_01.jpg"), "前の1")
+        self.assertEqual(show("docs/2026-12-21-2200/index.html"), "前のプレビュー")
+        self.assertEqual(show("generated/2026-12-24-2100/carousel_01.jpg"), "別の投稿の正しい更新")
+        files = git("ls-tree", "-r", "--name-only", "origin/main", "generated/2026-12-21-2200/").split()
+        self.assertNotIn("generated/2026-12-21-2200/carousel_03.jpg", files)
+        self.assertEqual(git("worktree", "list").count("\n"), 0)   # 作業ツリーを残さない
+        # もう一度呼んでも、戻すものは無い
+        os.chdir(work)
+        try:
+            self.assertEqual(rj._restore_repo(before, ["2026-12-21-2200"]), [])
+        finally:
+            os.chdir(cwd)
+
+
 if __name__ == "__main__":
     unittest.main()
