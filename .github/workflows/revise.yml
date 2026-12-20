@@ -58,6 +58,7 @@ jobs:
       # Claude には LINE の鍵を渡さない。読める・直せるファイル、動かせるコマンドも許可した分だけ。
       # （プロンプトの禁止だけに頼らない。依頼文は合言葉を知る人しか送れないが、念のため）
       - name: Claude Code が直す
+        id: claude
         if: steps.check.outputs.count != '0'
         uses: anthropics/claude-code-action@v1
         env:
@@ -73,7 +74,7 @@ jobs:
           claude_args: >-
             --max-turns 120
             --allowedTools "Read(CLAUDE.md),Read(SKILL.md),Read(rules/**),Read(content_*.json),Read(generated/**),Read(revise_requests.json),Edit(content_*.json),Write(content_*.json),Bash(python revise_job.py done:*),Bash(python revise_job.py ask:*),Bash(python create_post.py --content-file content_*),Bash(python review_post.py content_*)"
-            --disallowedTools "Read(credentials.json),Read(./credentials.json),Read(.git/**),Read(//proc/**),Read(//home/**),Grep,Glob,WebFetch,WebSearch"
+            --disallowedTools "Read(credentials.json),Read(./credentials.json),Read(.git/**),Read(//proc/**),Grep,Glob,WebFetch,WebSearch"
           prompt: |
             あなたは、エステティシャンMIKIさんの Instagram 投稿の修正係です。
             プレビューの「修正を頼む」から届いた依頼を、いつもの修正の手順どおりに処理してください。
@@ -106,6 +107,28 @@ jobs:
             - content_*.json 以外のファイルを変えない。git の操作はしない（あとの手順が保存する）
             - 鍵・URL・環境変数を表示しない
             - 新しい投稿を作らない。依頼の無い投稿を変えない
+
+      # 何が許可されずに止められたかだけを記録に出す（会話の中身は出さない）
+      - name: 止められた操作を記録に出す
+        if: always() && steps.claude.outputs.execution_file != ''
+        env:
+          EXEC_FILE: ${{ steps.claude.outputs.execution_file }}
+        run: |
+          python - <<'PY'
+          import json, os
+          try:
+              data = json.load(open(os.environ["EXEC_FILE"], encoding="utf-8"))
+          except Exception as e:
+              print("記録を読めませんでした:", type(e).__name__); raise SystemExit
+          results = [m for m in (data if isinstance(data, list) else [data]) if isinstance(m, dict) and m.get("type") == "result"]
+          for r in results:
+              denials = r.get("permission_denials") or []
+              print(f"ターン数: {r.get('num_turns')} / 止められた操作: {len(denials)}件")
+              for d in denials:
+                  inp = d.get("tool_input") or {}
+                  what = inp.get("file_path") or inp.get("path") or inp.get("pattern") or inp.get("command") or ""
+                  print(f"  - {d.get('tool_name')}: {str(what)[:120]}")
+          PY
 
       - name: 確認のLINEを送る
         if: always() && steps.check.outputs.count != '0'
