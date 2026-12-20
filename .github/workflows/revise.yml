@@ -26,8 +26,13 @@ jobs:
       SPREADSHEET_ID: ${{ secrets.SPREADSHEET_ID }}
       PYTHONUNBUFFERED: "1"
     steps:
+      # ref: main を必ず付ける。付けないと「合図を押した時点」の main を取ってくるので、
+      # 前の修正が終わるのを待っていた依頼が、前の修正が入る前の content から直してしまう
+      # （2026-12-20、続けて出した依頼で前の修正が消えて見え、保存も衝突して失敗した）
       - name: リポジトリを取得
         uses: actions/checkout@v4
+        with:
+          ref: main
 
       - name: Pythonをセットアップ
         uses: actions/setup-python@v5
@@ -152,8 +157,11 @@ jobs:
           git commit -m "content: プレビューからの修正依頼を反映"
           for i in 1 2 3 4; do
             git pull --rebase -q origin main && git push -q origin HEAD:main && exit 0
+            # 衝突で止まった rebase を片付けないと、次の試しが「未解決のファイルがある」で必ず失敗する
+            git rebase --abort 2>/dev/null || true
             sleep $((i * 5))
           done
+          echo "::error::保存できませんでした。同じ投稿の content が別の所で変わっています（content_*.json の衝突）"
           exit 1
 
       - name: 保存できた分を「修正済み（確認待ち）」にしてLINE
