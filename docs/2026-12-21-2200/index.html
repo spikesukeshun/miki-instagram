@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta http-equiv="Cache-Control" content="no-cache">
-    <meta name="preview-version" content="20261219145502">
+    <meta name="preview-version" content="20261220134913">
     <!-- 投稿前のプレビュー。GitHub Pages 上で誰でも開けるので検索結果には出さない。
          ⚠ robots.txt では防げない（プロジェクトページはサブパス配信のため）。 -->
     <meta name="robots" content="noindex, nofollow">
@@ -19,7 +19,7 @@
             color: #262626;
             max-width: 480px;
             margin: 0 auto;
-            padding-bottom: calc(40px + env(safe-area-inset-bottom));
+            padding-bottom: calc(150px + env(safe-area-inset-bottom));
         }
         .top {
             position: sticky; top: 0; z-index: 5;
@@ -85,11 +85,11 @@
 
     <div class="carousel">
         <div class="track" id="track">
-            <div class="slide"><img src="https://raw.githubusercontent.com/spikesukeshun/miki-instagram/f10d03a8f1ae99e7a666aea399388b828e5a6e0f/generated/2026-12-21-2200/carousel_01.jpg" alt="スライド1" ></div>
-            <div class="slide"><img src="https://raw.githubusercontent.com/spikesukeshun/miki-instagram/f10d03a8f1ae99e7a666aea399388b828e5a6e0f/generated/2026-12-21-2200/carousel_02.jpg" alt="スライド2" ></div>
-            <div class="slide"><img src="https://raw.githubusercontent.com/spikesukeshun/miki-instagram/f10d03a8f1ae99e7a666aea399388b828e5a6e0f/generated/2026-12-21-2200/carousel_03.jpg" alt="スライド3" loading="lazy"></div>
-            <div class="slide"><img src="https://raw.githubusercontent.com/spikesukeshun/miki-instagram/f10d03a8f1ae99e7a666aea399388b828e5a6e0f/generated/2026-12-21-2200/carousel_04.jpg" alt="スライド4" loading="lazy"></div>
-            <div class="slide"><img src="https://raw.githubusercontent.com/spikesukeshun/miki-instagram/f10d03a8f1ae99e7a666aea399388b828e5a6e0f/generated/2026-12-21-2200/carousel_05.jpg" alt="スライド5" loading="lazy"></div>
+            <div class="slide"><img src="https://raw.githubusercontent.com/spikesukeshun/miki-instagram/0f96bda28f9a3a6323164e3f3218c426372c079a/generated/2026-12-21-2200/carousel_01.jpg" alt="スライド1" ></div>
+            <div class="slide"><img src="https://raw.githubusercontent.com/spikesukeshun/miki-instagram/0f96bda28f9a3a6323164e3f3218c426372c079a/generated/2026-12-21-2200/carousel_02.jpg" alt="スライド2" ></div>
+            <div class="slide"><img src="https://raw.githubusercontent.com/spikesukeshun/miki-instagram/0f96bda28f9a3a6323164e3f3218c426372c079a/generated/2026-12-21-2200/carousel_03.jpg" alt="スライド3" loading="lazy"></div>
+            <div class="slide"><img src="https://raw.githubusercontent.com/spikesukeshun/miki-instagram/0f96bda28f9a3a6323164e3f3218c426372c079a/generated/2026-12-21-2200/carousel_04.jpg" alt="スライド4" loading="lazy"></div>
+            <div class="slide"><img src="https://raw.githubusercontent.com/spikesukeshun/miki-instagram/0f96bda28f9a3a6323164e3f3218c426372c079a/generated/2026-12-21-2200/carousel_05.jpg" alt="スライド5" loading="lazy"></div>
         </div>
         <div class="count" id="count">1 / 5</div>
     </div>
@@ -102,9 +102,9 @@
         <div class="tags">#六本木エステ #個室エステ #エステ初めて #施術室 #ご褒美エステ #自分磨き #大人女子 #リラクゼーション #全身エステ #オーダーメイドコース #エステティシャン</div>
     </div>
 
-    <div class="note approve-box"><p>内容を確認したら、スプレッドシートのステータス欄を<br><b>「承認済み」</b>に変えてください。</p></div>
+    <div class="note approve-box"><p>内容を確認したら、画面の下の「承認する」を押してください。<br>直してほしい所があるときは「保留にする」。</p></div>
 
-    <div class="footer">プレビュー作成: 2026/12/19 14:55</div>
+    <div class="footer">プレビュー作成: 2026/12/20 13:49</div>
 
     <script>
     (function () {
@@ -131,5 +131,81 @@
     })();
     </script>
 
+    <style>
+        .approval-bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 10;
+            background: rgba(255,255,255,0.97); border-top: 1px solid #F0D9E0;
+            box-shadow: 0 -4px 16px rgba(120,80,90,0.12);
+            padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); display: none; }
+        .approval-bar .inner { max-width: 480px; margin: 0 auto; }
+        .approval-bar .status { font-size: 12px; text-align: center; margin-bottom: 8px; color: #6B5360; }
+        .approval-bar .status b { color: #3D1F2D; }
+        .approval-bar .buttons { display: flex; gap: 10px; }
+        .approval-bar button { flex: 1; border: none; border-radius: 999px; padding: 13px 0;
+            font-size: 15px; font-weight: bold; font-family: inherit; cursor: pointer; }
+        .approval-bar .approve { background: #C9607A; color: #fff; }
+        .approval-bar .hold { background: #F3ECE6; color: #6B5360; }
+        .approval-bar button:disabled { opacity: 0.4; cursor: default; }
+    </style>
+    <div class="approval-bar" id="approval-bar">
+        <div class="inner">
+            <div class="status" id="approval-status">ステータスを確認しています…</div>
+            <div class="buttons">
+                <button class="hold" id="btn-hold" disabled>保留にする</button>
+                <button class="approve" id="btn-approve" disabled>承認する</button>
+            </div>
+        </div>
+    </div>
+    <script>
+    (function () {
+        var CFG = {"url": "https://script.google.com/macros/s/AKfycbyff6jr2jcolYIBpbyL5v9qdll6-Ggx-piJmIUL8CSbp50d0h363MxQXsstRB3V30KH/exec", "slug": "2026-12-21-2200"};
+        var STORE = "miki-approval-key";
+        var m = location.hash.match(/k=([^&]+)/);
+        var key = m ? decodeURIComponent(m[1]) : "";
+        try {
+            if (key) localStorage.setItem(STORE, key); else key = localStorage.getItem(STORE) || "";
+        } catch (e) {}
+        if (!key) return;
+        var bar = document.getElementById("approval-bar");
+        var msg = document.getElementById("approval-status");
+        var ok = document.getElementById("btn-approve");
+        var hold = document.getElementById("btn-hold");
+        var CHANGEABLE = ["確認待ち", "承認済み", "保留", "修正依頼", "修正済み（確認待ち）"];
+        bar.style.display = "block";
+
+        function show(status, note) {
+            var can = CHANGEABLE.indexOf(status) >= 0;
+            // シートの文字はそのまま文字として出す（HTMLとして読まない）
+            msg.textContent = "いまのステータス：";
+            var b = document.createElement("b");
+            b.textContent = status || "不明";
+            msg.appendChild(b);
+            if (note) msg.appendChild(document.createTextNode("　" + note));
+            ok.disabled = !can || status === "承認済み";
+            hold.disabled = !can || status === "保留";
+        }
+        // 合言葉をURLに載せないため、読むときも POST（action なし＝読むだけ）
+        function call(params) {
+            params.slug = CFG.slug; params.key = key;
+            return fetch(CFG.url, { method: "POST", body: new URLSearchParams(params) })
+                .then(function (r) { return r.json(); });
+        }
+        function send(action, label) {
+            ok.disabled = hold.disabled = true;
+            msg.textContent = label + "しています…";
+            call({ action: action }).then(function (res) {
+                if (res.ok) show(res.status, "（シートに反映しました）");
+                else show(res.status, "※" + res.error);
+            }).catch(function () { show("", "※通信できませんでした。少し待ってからもう一度押してください"); });
+        }
+        ok.onclick = function () {
+            if (confirm("承認すると、予定の日時に自動で投稿されます。承認してよいですか？")) send("approve", "承認");
+        };
+        hold.onclick = function () { send("hold", "保留に"); };
+        call({}).then(function (res) {
+            if (res.ok) show(res.status);
+            else { msg.textContent = "※" + res.error; }
+        }).catch(function () { msg.textContent = "※ステータスを読めませんでした"; });
+    })();
+    </script>
 </body>
 </html>
