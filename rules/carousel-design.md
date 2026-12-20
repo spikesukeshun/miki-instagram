@@ -78,6 +78,11 @@
 
 - 描き方が案A・案Bと違う。`tezukuri_render.py` が `templates/tezukuri.html.j2` を HTML にし、
   Google Chrome（ヘッドレス）で 1080×1350 の画像に撮る。Chrome の場所は環境変数 `TEZUKURI_CHROME` で変えられる
+- Mac では画面なし専用の Chrome（Google 公式の Chrome for Testing の `chrome-headless-shell`）を使う。
+  ふだんの Chrome を画面なしで動かすと、Dock の「最近使ったアプリ」に Chrome が増えていくため（2026-12-21 指摘）。
+  置き場所は `tezukuri_render.py` の `HEADLESS_SHELL`。無いとふだんの Chrome で描く（Dock に出る）。
+  入れ直すときは、ふだんの Chrome と同じ版の `chrome-headless-shell-mac-x64.zip` を
+  `storage.googleapis.com/chrome-for-testing-public/<版>/mac-x64/` から取り、その場所に展開する
 - フォントは `fonts/tezukuri/` に同梱している（すべて OFL・ライセンス文も同じ場所）。
   ネットにつながらなくても、同じ見た目で描ける
 - 手書きらしい揺れは、文字ごとに少しずつ傾けて出している。揺れ方は固定の乱数なので、何度作っても同じ画像になる
