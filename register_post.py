@@ -645,7 +645,7 @@ def update_spreadsheet_row(post_datetime: str, **fields) -> bool:
             sheet.update(f"A{i}:{SHEET_LAST_COL}{i}", [row_data[:SHEET_NUM_COLS]])
             _clear_extra_columns(sheet, i)
             _match_neighbor_row_format(sheet, i)
-            print(f"スプレッドシート更新完了（行{i}）: {', '.join(f'{k}={repr(v)[:30]}' for k, v in fields.items())}")
+            print(f"スプレッドシート更新完了（行{i}）: {', '.join(f'{k}={repr(str(v).split(chr(35))[0])[:30]}' for k, v in fields.items())}")
             return True
     print(f"警告: {post_datetime} の行が見つかりません")
     return False
