@@ -155,5 +155,42 @@ class TestRollback(unittest.TestCase):
             os.chdir(cwd)
 
 
+class TestUnsettled(unittest.TestCase):
+    """Claude が途中で止まって、done も ask もしていない依頼が残ったとき。"""
+
+    def test_unsettled_and_settled(self):
+        mine = [{"row": 10, "post_datetime": "2026/12/25 22:00"},
+                {"row": 11, "post_datetime": "2026/12/28 22:00"},
+                {"row": 12, "post_datetime": "2026/12/28 22:00"}]
+        done = [{"row": 10, "post_datetime": "2026/12/25 22:00"},
+                {"row": 11, "post_datetime": "2026/12/28 22:00"}]
+        # 12/28 は 12 行目が途中なので、11 行目が done でも保存しない
+        self.assertEqual(rj.unsettled_posts(mine, done), {"2026/12/28 22:00"})
+        self.assertEqual([d["row"] for d in rj.settled_done(mine, done)], [10])
+        # 全部 done なら全部保存してよい
+        done.append({"row": 12, "post_datetime": "2026/12/28 22:00"})
+        self.assertEqual(len(rj.settled_done(mine, done)), 3)
+
+    def test_ask_blocks_saving_same_post(self):
+        # 12/28 の 11 行目は done、12 行目は ask（_mine からは外れる）。12 行目の書きかけが混ざるかもしれないので保存しない
+        mine = [{"row": 10, "post_datetime": "2026/12/25 22:00"},
+                {"row": 11, "post_datetime": "2026/12/28 22:00"}]
+        done = [{"row": 10, "post_datetime": "2026/12/25 22:00"},
+                {"row": 11, "post_datetime": "2026/12/28 22:00"}]
+        asks = [{"row": 12, "post_datetime": "2026/12/28 22:00"}]
+        self.assertEqual([d["row"] for d in rj.settled_done(mine, done, asks)], [10])
+        # 保存されなかった 12/28 は、rollback で直す前に戻す
+        saved = rj.settled_done(mine, done, asks)
+        self.assertEqual(rj.rollback_targets(["2026/12/25 22:00", "2026/12/28 22:00"], saved, saved=True),
+                         ["2026/12/28 22:00"])
+
+    def test_last_words(self):
+        data = [{"type": "system"}, {"type": "assistant"},
+                {"type": "result", "result": "grep が使えないので\n止めました"}]
+        self.assertEqual(rj.last_words(data), "grep が使えないので 止めました")
+        self.assertEqual(rj.last_words([]), "")
+        self.assertEqual(len(rj.last_words({"type": "result", "result": "あ" * 300})), 151)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -6,6 +6,7 @@ GitHub Actions の revise.yml の中で、この順に使う:
     （Claude Code が content_{slug}.json を直す → create_post.py → 目視 → review_post.py --revision）
     python revise_job.py done --row N --note "直したこと"    # 直し終わった印を付ける（まだシート・LINEは触らない）
     python revise_job.py ask  --row N --question "確認したいこと"  # 直さずに、確認をLINEで返す
+    python revise_job.py left          # done も ask もしていない依頼だけを revise_requests.json に残す（もう一度 Claude に渡す）
     python revise_job.py done-files    # 保存する content ファイルの一覧（直し終わった分だけ）
     （ワークフローが content を main に保存）
     python revise_job.py finish        # 保存できた分を「修正済み（確認待ち）」にして、LINEで2人に知らせる
@@ -125,6 +126,34 @@ def fail_message(items: list, rolled_back: bool = False) -> str:
     return (f"⚠️ 修正を最後まで終えられませんでした\n\n{lines}\n\n{back}"
             f"シートのステータスは「承認済み」にはしていないので、このまま自動で投稿されることはありません。\n"
             f"しゅんすけさんが原因を確認します。")
+
+
+def unsettled_posts(mine: list, done: list, asks: list = ()) -> set:
+    """保存してはいけない投稿。
+
+    content ファイルは投稿ごとに1つなので、同じ投稿に直し終わった依頼があっても、
+    - done も ask もしていない依頼（途中で止まった）の書きかけ
+    - ask にした依頼の書きかけ（戻してから ask する決まりだが、戻し忘れを確かめられない）
+    が混ざっているかもしれない。こういう投稿は保存せず、直し終わりも「失敗」にして直す前へ戻す。
+    """
+    done_rows = {d["row"] for d in done}
+    return ({x["post_datetime"] for x in mine if x["row"] not in done_rows}
+            | {a["post_datetime"] for a in asks})
+
+
+def settled_done(mine: list, done: list, asks: list = ()) -> list:
+    """保存してよい直し終わり（同じ投稿に途中の依頼も ask も無いもの）。"""
+    bad = unsettled_posts(mine, done, asks)
+    return [d for d in done if d["post_datetime"] not in bad]
+
+
+def last_words(data) -> str:
+    """claude-code-action の実行記録から、Claude の最後の返事を短くして返す（シートのメモ用）。"""
+    msgs = data if isinstance(data, list) else [data]
+    for m in reversed(msgs):
+        if isinstance(m, dict) and m.get("type") == "result":
+            return short(m.get("result") or "", 150)
+    return ""
 
 
 def rollback_targets(snapshot_posts: list, done: list, saved: bool) -> list:
@@ -262,8 +291,18 @@ def cmd_done(args):
 
 
 def cmd_done_files(_args):
-    for f in sorted({d["content_file"] for d in _load_done()}):
+    mine = _mine(_tab(_book()))
+    for f in sorted({d["content_file"] for d in settled_done(mine, _load_done(), _load(ASK_FILE))}):
         print(f)
+
+
+def cmd_left(_args):
+    """done も ask もしていない依頼だけを revise_requests.json に残し、件数を出す（もう一度 Claude に渡すため）。"""
+    done_rows = {d["row"] for d in _load_done()}
+    left_rows = {x["row"] for x in _mine(_tab(_book())) if x["row"] not in done_rows}
+    items = [x for x in _load("revise_requests.json") if x["row"] in left_rows]
+    json.dump(items, open("revise_requests.json", "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+    print(len(items))
 
 
 def cmd_ask(args):
@@ -292,8 +331,10 @@ def cmd_finish(_args):
     from register_post import update_spreadsheet_row
     tab = _tab(_book())
     now = datetime.now(JST)
-    mine_rows = {x["row"] for x in _mine(tab)}
-    done = [d for d in _load_done() if d["row"] in mine_rows]
+    mine = _mine(tab)
+    mine_rows = {x["row"] for x in mine}
+    # 同じ投稿に途中の依頼が残っていれば保存していないので、ここでは締めない（fail が失敗にする）
+    done = [d for d in settled_done(mine, _load_done(), _load(ASK_FILE)) if d["row"] in mine_rows]
     failed = []
     for post_dt in sorted({d["post_datetime"] for d in done}):
         group = sorted((d for d in done if d["post_datetime"] == post_dt), key=lambda d: d["row"])
@@ -380,7 +421,8 @@ def cmd_rollback(args):
     if not snap.get("sha"):
         print("直す前の控えが無いので、戻しません")
         return
-    targets = rollback_targets(sorted(snap["posts"]), _load_done(), args.saved == "true")
+    done = settled_done(_mine(_tab(_book())), _load_done(), _load(ASK_FILE))
+    targets = rollback_targets(sorted(snap["posts"]), done, args.saved == "true")
     if not targets:
         print("戻す投稿なし")
         return
@@ -410,8 +452,17 @@ def cmd_fail(_args):
     from line_notify import send_line_message
     tab = _tab(_book())
     items = _mine(tab)
+    # Claude の最後の返事をメモに残す（シートは非公開。公開の実行記録には出さない）
+    words = ""
+    for path in reversed([p for p in os.getenv("EXEC_FILES", "").split() if p]):
+        try:
+            words = last_words(_load(path))
+        except Exception as e:   # 記録が読めなくても、失敗にする処理は必ず続ける
+            print(f"  Claude の記録を読めませんでした: {type(e).__name__}")
+        if words:
+            break
     for x in items:
-        _set_state(tab, x["row"], "失敗", "途中で止まりました（" + run_tag() + "）")
+        _set_state(tab, x["row"], "失敗", "途中で止まりました（" + run_tag() + "）" + (f" Claude: {words}" if words else ""))
     if items:
         rolled = set(_load(ROLLBACK_FILE))
         send_line_message(fail_message(items, rolled_back=all(x["post_datetime"] in rolled for x in items)))
@@ -424,13 +475,14 @@ def main():
     sub.add_parser("list")
     d = sub.add_parser("done"); d.add_argument("--row", type=int, required=True); d.add_argument("--note", required=True)
     a = sub.add_parser("ask"); a.add_argument("--row", type=int, required=True); a.add_argument("--question", required=True)
+    sub.add_parser("left")
     sub.add_parser("done-files")
     sub.add_parser("send-asks")
     sub.add_parser("finish")
     r = sub.add_parser("rollback"); r.add_argument("--saved", choices=["true", "false"], required=True)
     sub.add_parser("fail")
     args = p.parse_args()
-    {"list": cmd_list, "done": cmd_done, "ask": cmd_ask, "done-files": cmd_done_files, "send-asks": cmd_send_asks,
+    {"list": cmd_list, "done": cmd_done, "ask": cmd_ask, "left": cmd_left, "done-files": cmd_done_files, "send-asks": cmd_send_asks,
      "finish": cmd_finish, "rollback": cmd_rollback, "fail": cmd_fail}[args.cmd](args)
 
 
