@@ -9,7 +9,12 @@ GitHub Actions の revise.yml の中で、この順に使う:
     python revise_job.py done-files    # 保存する content ファイルの一覧（直し終わった分だけ）
     （ワークフローが content を main に保存）
     python revise_job.py finish        # 保存できた分を「修正済み（確認待ち）」にして、LINEで2人に知らせる
+    python revise_job.py rollback --saved true|false  # 保存できなかった投稿のプレビュー・画像・シートを、直す前に戻す
     python revise_job.py fail          # この実行の担当で終わらなかった依頼を「失敗」にして知らせる
+
+直している間に create_post.py がプレビュー・画像（main）・シート1を書き換えるので、途中で止まると
+「content は直す前なのに、プレビューと投稿される画像は途中まで直したもの」になる。
+list が直す前の状態（main のコミットとシート1の行）を控え、rollback がそこへ戻す。
 
 依頼の置き場所は「修正依頼」タブ（Apps Script の approval.gs が書き込む）。
 シート1 は A〜H のまま。ここで書き換えるのは G列（ステータス）だけ。
@@ -30,6 +35,11 @@ COL_NOTE = 5
 PENDING = ("受付", "処理中")
 DONE_FILE = os.getenv("REVISE_DONE_FILE", "/tmp/revise_done.json")
 ASK_FILE = os.getenv("REVISE_ASK_FILE", "/tmp/revise_ask.json")
+# 直す前の控え（シート1の行は H に合言葉付きURLがあるので、リポジトリの外に置く・表示しない）
+SNAPSHOT_FILE = os.getenv("REVISE_SNAPSHOT_FILE", "/tmp/revise_snapshot.json")
+ROLLBACK_FILE = os.getenv("REVISE_ROLLBACK_FILE", "/tmp/revise_rollback.json")
+# シート1で戻す列（A=日時・B=メニューは変わらない。G=ステータスは「修正依頼」のまま残して承認させない）
+RESTORE_COLS = {"filename": 2, "caption": 3, "hashtags": 4, "memo": 5, "preview_url": 7}
 
 
 def run_tag() -> str:
@@ -108,12 +118,31 @@ def ask_message(post_datetime: str, instruction: str, question: str, url: str) -
             f"プレビューの「修正を頼む」から、もう一度くわしく送ってください👇\n{url}")
 
 
-def fail_message(items: list) -> str:
+def fail_message(items: list, rolled_back: bool = False) -> str:
     lines = "\n".join(f"・{label_of(x['post_datetime'])}：{short(x['instruction'], 40)}"
                       + (f"\n　→ {x['reason']}" if x.get("reason") else "") for x in items)
-    return (f"⚠️ 修正を最後まで終えられませんでした\n\n{lines}\n\n"
+    back = "プレビューと画像は、修正を頼む前の状態に戻しています。\n" if rolled_back else ""
+    return (f"⚠️ 修正を最後まで終えられませんでした\n\n{lines}\n\n{back}"
             f"シートのステータスは「承認済み」にはしていないので、このまま自動で投稿されることはありません。\n"
             f"しゅんすけさんが原因を確認します。")
+
+
+def rollback_targets(snapshot_posts: list, done: list, saved: bool) -> list:
+    """戻す投稿。content を main に保存できた投稿は戻さない（プレビューと content が揃っている）。"""
+    saved_posts = {d["post_datetime"] for d in done} if saved else set()
+    return [p for p in snapshot_posts if p not in saved_posts]
+
+
+def restore_fields(before: list, now: list):
+    """シート1の行を直す前へ戻すための update_spreadsheet_row の引数。戻さないときは None。
+
+    ステータスが「修正依頼」でなければ、直している間に誰かが触ったので何もしない。
+    """
+    before = list(before) + [""] * 8
+    now = list(now) + [""] * 8
+    if now[6].strip() != "修正依頼":
+        return None
+    return {k: before[i] for k, i in RESTORE_COLS.items() if before[i] != now[i]}
 
 
 def finish_decision(main_status, post_datetime: str, now: datetime, newer_pending: bool) -> tuple:
@@ -190,10 +219,28 @@ def _load_done() -> list:
     return _load(DONE_FILE)
 
 
+def _git(*args, cwd=None, check=True):
+    import subprocess
+    return subprocess.run(["git", *args], cwd=cwd, check=check, capture_output=True, text=True)
+
+
+def _save_snapshot(items: list):
+    """直す前の main のコミットと、シート1の該当行を控える（rollback 用）。"""
+    from register_post import get_sheet
+    posts = sorted({x["post_datetime"] for x in items})
+    rows = {r[0]: r[:8] for r in get_sheet().get_all_values()[1:] if r}
+    # 作業中のチェックアウトではなく、今の origin/main を「直す前」とする（取得からここまでの間に進んでいてもよいように）
+    _git("fetch", "-q", "origin", "main")
+    snap = {"sha": _git("rev-parse", "FETCH_HEAD").stdout.strip(),
+            "posts": {p: rows.get(p) for p in posts}}
+    json.dump(snap, open(SNAPSHOT_FILE, "w", encoding="utf-8"), ensure_ascii=False)
+
+
 def cmd_list(_args):
     tab = _tab(_book())
     items = [x for x in pending_requests(tab.get_all_values())
              if x["state"] == "受付" or x["note"].startswith(run_tag())]
+    _save_snapshot(items)
     for x in items:
         _set_state(tab, x["row"], "処理中", run_tag())
         status, _ = _main_row(x["post_datetime"])
@@ -278,6 +325,87 @@ def cmd_finish(_args):
         send_line_message(fail_message(failed))
 
 
+def _restore_repo(sha: str, slugs: list) -> list:
+    """main の generated/<slug>/ と docs/<slug>/ を sha の時点に戻してコミットする。戻したファイルを返す。
+
+    作業中のチェックアウトには Claude が直した content などが残っているので、別の作業ツリーで行う。
+    """
+    import shutil
+    import tempfile
+    paths = [p for s in slugs for p in (f"generated/{s}", f"docs/{s}")]
+    for attempt in range(1, 5):
+        wt = tempfile.mkdtemp(prefix="revise-rollback-")
+        try:
+            _git("fetch", "-q", "origin", "main")
+            _git("worktree", "add", "-q", "--detach", wt, "FETCH_HEAD")
+            changed = [f for f in _git("diff", "--name-only", sha, "HEAD", "--", *paths, cwd=wt).stdout.split() if f]
+            if not changed:
+                return []
+            for f in changed:
+                if _git("cat-file", "-e", f"{sha}:{f}", cwd=wt, check=False).returncode == 0:
+                    _git("checkout", sha, "--", f, cwd=wt)
+                else:
+                    _git("rm", "-q", "--", f, cwd=wt)
+            _git("-c", "user.name=github-actions[bot]",
+                 "-c", "user.email=41898282+github-actions[bot]@users.noreply.github.com",
+                 "commit", "-q", "-m", "プレビュー・画像を修正依頼の前に戻す（修正が途中で止まったため）", cwd=wt)
+            if _git("push", "-q", "origin", "HEAD:main", cwd=wt, check=False).returncode == 0:
+                return changed
+            print(f"  main への保存に失敗（{attempt}回目）。取り直してやり直します")
+        finally:
+            _git("worktree", "remove", "--force", wt, check=False)
+            shutil.rmtree(wt, ignore_errors=True)
+        import time
+        time.sleep(attempt * 5)
+    raise RuntimeError("プレビュー・画像を main に戻せませんでした")
+
+
+def _retry_sheet(fn, tries: int = 3) -> bool:
+    """シートの書き込みを数回試す。一時的な障害で、画像だけ戻ってシートが途中のまま、にならないように。"""
+    import time
+    for i in range(1, tries + 1):
+        try:
+            if fn():
+                return True
+        except Exception as e:
+            print(f"  シート1の書き込みに失敗（{i}回目）: {type(e).__name__}")
+        time.sleep(i * 5)
+    return False
+
+
+def cmd_rollback(args):
+    """保存できなかった投稿のプレビュー・画像・シート1を、直す前に戻す。"""
+    from register_post import get_sheet, update_spreadsheet_row
+    snap = _load(SNAPSHOT_FILE) or {}
+    if not snap.get("sha"):
+        print("直す前の控えが無いので、戻しません")
+        return
+    targets = rollback_targets(sorted(snap["posts"]), _load_done(), args.saved == "true")
+    if not targets:
+        print("戻す投稿なし")
+        return
+    # 画像とプレビューを先に戻す。戻せなかったら、シートだけ戻すと画像と食い違うので触らない
+    changed = _restore_repo(snap["sha"], [slug_of(p) for p in targets])
+    print(f"main で戻したファイル: {len(changed)}件")
+    now_rows = {r[0]: r for r in get_sheet().get_all_values()[1:] if r}
+    rolled = []
+    for p in targets:
+        before, now = snap["posts"].get(p), now_rows.get(p)
+        if not before or not now:
+            print(f"  {p}: シート1に行が無いので、シートは触りません")
+            continue
+        fields = restore_fields(before, now)
+        if fields is None:
+            print(f"  {p}: ステータスが「修正依頼」ではないので、シートは触りません")
+            continue
+        if fields and not _retry_sheet(lambda: update_spreadsheet_row(p, **fields)):
+            print(f"  ⚠ {p}: 画像とプレビューは戻しましたが、シート1を戻せませんでした（手で確認が必要）")
+            continue
+        rolled.append(p)
+    json.dump(rolled, open(ROLLBACK_FILE, "w", encoding="utf-8"), ensure_ascii=False)
+    print(f"直す前に戻した投稿: {len(rolled)}件")
+
+
 def cmd_fail(_args):
     from line_notify import send_line_message
     tab = _tab(_book())
@@ -285,7 +413,8 @@ def cmd_fail(_args):
     for x in items:
         _set_state(tab, x["row"], "失敗", "途中で止まりました（" + run_tag() + "）")
     if items:
-        send_line_message(fail_message(items))
+        rolled = set(_load(ROLLBACK_FILE))
+        send_line_message(fail_message(items, rolled_back=all(x["post_datetime"] in rolled for x in items)))
     print(f"失敗にした依頼: {len(items)}件")
 
 
@@ -298,10 +427,11 @@ def main():
     sub.add_parser("done-files")
     sub.add_parser("send-asks")
     sub.add_parser("finish")
+    r = sub.add_parser("rollback"); r.add_argument("--saved", choices=["true", "false"], required=True)
     sub.add_parser("fail")
     args = p.parse_args()
     {"list": cmd_list, "done": cmd_done, "ask": cmd_ask, "done-files": cmd_done_files, "send-asks": cmd_send_asks,
-     "finish": cmd_finish, "fail": cmd_fail}[args.cmd](args)
+     "finish": cmd_finish, "rollback": cmd_rollback, "fail": cmd_fail}[args.cmd](args)
 
 
 if __name__ == "__main__":
