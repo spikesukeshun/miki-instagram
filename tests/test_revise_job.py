@@ -53,6 +53,21 @@ class TestReviseJob(unittest.TestCase):
         msg = rj.fail_message([{"post_datetime": "2026/12/24 21:00", "instruction": "x", "reason": "投稿日時を過ぎていた"}])
         self.assertIn("投稿日時を過ぎていた", msg)
 
+    def test_open_after_and_superseded(self):
+        reqs = [
+            {"row": 2, "post_datetime": "A", "state": "要確認"},
+            {"row": 3, "post_datetime": "A", "state": "処理中"},
+            {"row": 4, "post_datetime": "A", "state": "処理中"},
+            {"row": 5, "post_datetime": "B", "state": "受付"},
+            {"row": 6, "post_datetime": "A", "state": "完了"},
+        ]
+        # 同じ投稿の2件（3,4行目）をまとめて終えた → 後ろに未解決なし、前の「要確認」は閉じてよい
+        self.assertFalse(rj.open_after(reqs, "A", 4))
+        self.assertEqual([x["row"] for x in rj.superseded(reqs, "A", 4, {3, 4})], [2])
+        # 後ろに「要確認」が残っていたら、まだ承認させない
+        reqs.append({"row": 7, "post_datetime": "A", "state": "要確認"})
+        self.assertTrue(rj.open_after(reqs, "A", 4))
+
     def test_short(self):
         self.assertEqual(rj.short("a\n b", 10), "a b")
         self.assertEqual(rj.short("あ" * 12, 10), "あ" * 10 + "…")

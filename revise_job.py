@@ -54,6 +54,32 @@ def short(text: str, n: int = 80) -> str:
     return text if len(text) <= n else text[:n] + "…"
 
 
+CLOSED = ("完了", "失敗")
+
+
+def all_requests(rows: list) -> list:
+    """タブの全行（見出し込み）から、依頼を全部（状態を問わず）返す。"""
+    out = []
+    for i, r in enumerate(rows[1:], start=2):
+        r = list(r) + [""] * 5
+        if r[1].strip() and r[2].strip():
+            out.append({"row": i, "received": r[0], "post_datetime": r[1].strip(),
+                        "instruction": r[2].strip(), "state": r[3].strip(), "note": r[4].strip()})
+    return out
+
+
+def open_after(requests: list, post_datetime: str, last_row: int) -> bool:
+    """同じ投稿に、last_row より後の未解決の依頼（受付・処理中・要確認・送信失敗など）があるか。"""
+    return any(x["post_datetime"] == post_datetime and x["row"] > last_row and x["state"] not in CLOSED
+               for x in requests)
+
+
+def superseded(requests: list, post_datetime: str, last_row: int, done_rows: set) -> list:
+    """同じ投稿の、last_row より前に残っている未解決の依頼（要確認・送信失敗など）。後の依頼で直したので閉じてよい。"""
+    return [x for x in requests if x["post_datetime"] == post_datetime and x["row"] < last_row
+            and x["row"] not in done_rows and x["state"] not in CLOSED and x["state"] != "処理中"]
+
+
 def pending_requests(rows: list) -> list:
     """タブの全行（見出し込み）から、未処理の依頼を古い順に返す。"""
     out = []
@@ -90,7 +116,7 @@ def fail_message(items: list) -> str:
             f"しゅんすけさんが原因を確認します。")
 
 
-def finish_decision(main_status: str, post_datetime: str, now: datetime, newer_pending: bool) -> tuple:
+def finish_decision(main_status, post_datetime: str, now: datetime, newer_pending: bool) -> tuple:
     """保存できた依頼をシートでどう締めるか。(結果, シート1に書くステータス or None, 理由)
 
     - 直している間はシート1が「修正依頼」のはず。違う（投稿済み・エラー・手で変えた）なら触らない
@@ -208,34 +234,40 @@ def cmd_send_asks(_args):
 
 
 def cmd_finish(_args):
+    """保存できた分を、投稿ごとにまとめて締める（シート1の更新と LINE は投稿ごとに1回）。"""
     from line_notify import send_line_message
     from register_post import update_spreadsheet_row
     tab = _tab(_book())
-    done = _load_done()
-    done_rows = {d["row"] for d in done}
     now = datetime.now(JST)
+    mine_rows = {x["row"] for x in _mine(tab)}
+    done = [d for d in _load_done() if d["row"] in mine_rows]
     failed = []
-    for d in done:
-        mine = [x for x in _mine(tab) if x["row"] == d["row"]]
-        if not mine:
-            continue
-        status, _ = _main_row(d["post_datetime"])
-        newer = any(x["post_datetime"] == d["post_datetime"] and x["row"] not in done_rows
-                    for x in pending_requests(tab.get_all_values()))
-        result, new_status, reason = finish_decision(status, d["post_datetime"], now, newer)
+    for post_dt in sorted({d["post_datetime"] for d in done}):
+        group = sorted((d for d in done if d["post_datetime"] == post_dt), key=lambda d: d["row"])
+        rows = {d["row"] for d in group}
+        last = max(rows)
+        reqs = all_requests(tab.get_all_values())
+        newer = open_after(reqs, post_dt, last)
+        # 状態を読んでから書くまでの間を短くするため、書く直前に読み直す（Sheets API にはロックが無い）
+        status, _ = _main_row(post_dt)
+        result, new_status, reason = finish_decision(status, post_dt, now, newer)
+        if result == "done" and not update_spreadsheet_row(post_dt, status=new_status):
+            result, reason = "fail", "シート1を更新できませんでした"
         if result == "fail":
-            _set_state(tab, d["row"], "失敗", reason)
-            failed.append(dict(d, reason=reason))
+            for d in group:
+                _set_state(tab, d["row"], "失敗", reason)
+            failed.append(dict(group[-1], reason=reason))
             continue
-        if new_status and not update_spreadsheet_row(d["post_datetime"], status=new_status):
-            _set_state(tab, d["row"], "失敗", "シート1を更新できませんでした")
-            failed.append(dict(d, reason="シート1を更新できませんでした"))
-            continue
-        _set_state(tab, d["row"], "完了", d["note"] if result == "done" else d["note"] + "（" + reason + "）")
+        note = " / ".join(d["note"] for d in group)
+        for d in group:
+            _set_state(tab, d["row"], "完了", d["note"] if result == "done" else d["note"] + "（" + reason + "）")
+        for x in superseded(reqs, post_dt, last, rows):
+            _set_state(tab, x["row"], "完了", f"{last}行目の依頼でまとめて直しました")
         if result == "done":
-            _, url = _main_row(d["post_datetime"])
-            send_line_message(done_message(d["post_datetime"], d["instruction"], d["note"], url))
-        print(f"{'完了' if result == 'done' else '完了（続きあり）'}: {d['post_datetime']}")
+            _, url = _main_row(post_dt)
+            instruction = " / ".join(d["instruction"] for d in group)
+            send_line_message(done_message(post_dt, instruction, note, url))
+        print(f"{'完了' if result == 'done' else '完了（続きあり）'}: {post_dt}（{len(group)}件）")
     if failed:
         send_line_message(fail_message(failed))
 
