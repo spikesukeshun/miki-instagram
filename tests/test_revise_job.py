@@ -1,5 +1,6 @@
 """revise_job.py（プレビューからの修正依頼）の、シートやLINEを触らない部分のテスト。"""
 import unittest
+from datetime import datetime
 
 import revise_job as rj
 
@@ -18,6 +19,7 @@ class TestReviseJob(unittest.TestCase):
         self.assertEqual([x["row"] for x in got], [2, 4])
         self.assertEqual(got[0]["post_datetime"], "2026/12/21 22:00")
         self.assertEqual(got[1]["state"], "処理中")
+        self.assertEqual(got[1]["note"], "")
 
     def test_labels(self):
         self.assertEqual(rj.slug_of("2026/12/21 22:00"), "2026-12-21-2200")
@@ -35,7 +37,21 @@ class TestReviseJob(unittest.TestCase):
         self.assertIn("確認させてください", ask)
         self.assertIn("修正を頼む", ask)
         fail = rj.fail_message([{"post_datetime": "2026/12/24 21:00", "instruction": "x" * 100}])
-        self.assertIn("自動では投稿されません", fail)
+        self.assertIn("自動で投稿されることはありません", fail)
+
+    def test_finish_decision(self):
+        now = datetime(2026, 12, 20, 12, 0, tzinfo=rj.JST)
+        future, past = "2026/12/21 22:00", "2026/12/20 11:00"
+        self.assertEqual(rj.finish_decision("修正依頼", future, now, False), ("done", "修正済み（確認待ち）", ""))
+        # 同じ投稿にまだ依頼が残っている → 「修正依頼」のまま（承認させない）
+        self.assertEqual(rj.finish_decision("修正依頼", future, now, True)[:2], ("keep", None))
+        # 投稿済み・手で変えた・行が無い・日時を過ぎた → 触らない
+        for status, dt in [("投稿済み", future), ("承認済み", future), (None, future), ("修正依頼", past)]:
+            self.assertEqual(rj.finish_decision(status, dt, now, False)[:2], ("fail", None), (status, dt))
+
+    def test_fail_message_shows_reason(self):
+        msg = rj.fail_message([{"post_datetime": "2026/12/24 21:00", "instruction": "x", "reason": "投稿日時を過ぎていた"}])
+        self.assertIn("投稿日時を過ぎていた", msg)
 
     def test_short(self):
         self.assertEqual(rj.short("a\n b", 10), "a b")

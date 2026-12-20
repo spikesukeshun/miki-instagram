@@ -740,8 +740,11 @@ def register(
     # I列以降は使わない（2026-07-11 廃止）。列を増やさないこと。
     sheet = get_sheet()
     files_str = ",".join(filenames)
+    # 修正依頼を GitHub Actions で直している間は「修正依頼」のまま書く（revise.yml が REGISTER_STATUS を渡す）。
+    # 直し終わって保存できてから revise_job.py finish が「修正済み（確認待ち）」にする
+    status = os.getenv("REGISTER_STATUS") or "確認待ち"
     row = [post_datetime, menu_type, files_str, caption, hashtags, memo,
-           "確認待ち", sheet_preview_url(preview_url)]
+           status, sheet_preview_url(preview_url)]
 
     all_values = sheet.get_all_values()
     target_row_num = None
@@ -775,7 +778,7 @@ def register(
     print(f"\nスプレッドシートに登録完了！")
     print(f"  投稿日時: {post_datetime}")
     print(f"  画像: {len(filenames)}枚")
-    print(f"  ステータス: 確認待ち")
+    print(f"  ステータス: {status}")
     print(f"\n📱 MIKIさんへのプレビューURL:")
     print(f"  {preview_url}")
     print(f"\nMIKIさんが確認後、スプレッドシートのステータスを「承認済み」に変更するとGOです！")

@@ -27,7 +27,18 @@ var CHANGEABLE = ['確認待ち', '承認済み', '保留', '修正依頼', '修
 // 合言葉が URL に残らないよう、読むときも書くときも POST で受ける（action が無ければ読むだけ）
 function doPost(e) {
   var p = (e && e.parameter) || {};
-  return respond_(handle_(e, !!p.action));
+  var res = handle_(e, !!p.action);
+  if (res.dispatchRow) {
+    // GitHub への合図はロックを外してから送る（通信待ちで他のボタンを待たせない）
+    var row = res.dispatchRow;
+    delete res.dispatchRow;
+    var sent = dispatch_();
+    if (!sent.ok) {
+      reviseTab_().getRange(row, 4, 1, 2).setValues([['送信失敗', sent.error]]);
+      res.note = '受け付けましたが、自動の修正を始められませんでした（' + sent.error + '）';
+    }
+  }
+  return respond_(res);
 }
 
 function handle_(e, write) {
@@ -79,13 +90,8 @@ function handle_(e, write) {
         sheet.getRange(row, COL_STATUS).setValue(next);
         var tab = reviseTab_();
         tab.appendRow([Utilities.formatDate(new Date(), 'Asia/Tokyo', 'yyyy/MM/dd HH:mm'), "'" + dt, text, '受付', '']);
-        var sent = dispatch_();
-        if (!sent.ok) {
-          tab.getRange(tab.getLastRow(), 4, 1, 2).setValues([['送信失敗', sent.error]]);
-          return { ok: true, status: next, datetime: dt,
-                   note: '受け付けましたが、自動の修正を始められませんでした（' + sent.error + '）' };
-        }
-        return { ok: true, status: next, datetime: dt, note: '受け付けました。直し終わったらLINEでお知らせします' };
+        return { ok: true, status: next, datetime: dt, dispatchRow: tab.getLastRow(),
+                 note: '受け付けました。直し終わったらLINEでお知らせします' };
       }
       sheet.getRange(row, COL_STATUS).setValue(next);
       return { ok: true, status: next, datetime: dt };
