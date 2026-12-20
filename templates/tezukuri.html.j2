@@ -31,7 +31,7 @@ section{position:relative;width:1080px;height:1350px;overflow:hidden}
 .rw p{display:flex;justify-content:space-between;white-space:pre}.rw b{font-weight:400}
 </style></head><body>
 <svg width=0 height=0 style="position:absolute"><filter id=r x=-10% y=-10% width=120% height=120%><feTurbulence baseFrequency=.018 numOctaves=3 seed=4 result=n /><feDisplacementMap in=SourceGraphic in2=n scale=10 /></filter>
-<defs><g id=bd><path d="M0 150H400V190H0ZM24 190V230M376 190V230"/><path d="M130 150C140 84 220 80 280 90C340 98 376 116 384 150Z"/><circle cx=76 cy=100 r=48 /></g></defs></svg>
+<defs><g id=bd><path d="M0 150H400V190H0ZM24 190V230M376 190V230"/><path d="M130 150C140 84 220 80 280 90C340 98 376 116 384 150Z"/><circle cx=76 cy=100 r=48 /><use href=#tb x=76 y=100 /></g><g id=tb><path fill=#f3ede0 vector-effect=non-scaling-stroke d="M-47 -16C-54 -52 -24 -66 2 -64C34 -62 56 -46 47 -16C26 -28 -26 -28 -47 -16Z"/><path vector-effect=non-scaling-stroke d="M-36 -40Q0 -54 38 -40M-4 -62Q12 -50 2 -34"/></g></defs></svg>
 
 {% macro fit(x, y, w, h, f, cls='', style='') -%}
 <div class="fit {{ cls }}" style="left:{{x}}px;top:{{y}}px;width:{{w}}px;height:{{h}}px;--f:{{f}}px;{{ style }}">{{ caller() }}</div>
@@ -125,7 +125,7 @@ section{position:relative;width:1080px;height:1350px;overflow:hidden}
  <div class="a k pre" style="left:70px;top:60px;font-size:48px">4コマまんが</div><div class="a k pre" style="right:70px;top:60px;font-size:48px">{{ s.get('issue', '') }}</div>
  <svg class=ln style="left:60px;top:140px" width=960 height=20 stroke=#2a3260 stroke-width=5><path d="M0 0H960"/></svg>
  {% call fit(70, 180, 940, 440, 160, 'ym j stroke', 'line-height:1.27') %}{{ s.title }}{% endcall %}
- <svg class=ln style="left:60px;top:680px" width=960 height=500 stroke=#2a3260 stroke-width=10><path d="M60 330H900V400H60ZM110 400V480M850 400V480"/><path fill=#d8ccb0 d="M330 330C350 220 480 210 600 226C740 240 840 270 860 330Z"/><circle cx=230 cy=246 r=84 fill=#d8ccb0 /><path d="M150 226C160 130 300 130 312 220M196 236l28 10M262 236l-26 10M214 286h30"/><path d="M400 150L360 190M440 130L430 180"/></svg>
+ <svg class=ln style="left:60px;top:680px" width=960 height=500 stroke=#2a3260 stroke-width=10><path d="M60 330H900V400H60ZM110 400V480M850 400V480"/><path fill=#d8ccb0 d="M330 330C350 220 480 210 600 226C740 240 840 270 860 330Z"/><circle cx=230 cy=246 r=84 fill=#d8ccb0 /><path d="M196 236l28 10M262 236l-26 10M214 286h30"/><use href=#tb transform="translate(230 246) scale(1.75)"/><path d="M400 150L360 190M440 130L430 180"/></svg>
  {% if s.get('speech') %}{% call fit(420, 680, 620, 120, 74, 'ym j', 'transform:rotate(-3deg)') %}{{ s.speech }}{% endcall %}{% endif %}
  {% if s.get('footer') %}{% call fit(80, 1205, 920, 100, 60, 'k j') %}{{ s.footer }}{% endcall %}{% endif %}
 
