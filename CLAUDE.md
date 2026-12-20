@@ -43,6 +43,9 @@ Python 3.11+ / Meta Graph API / Google Sheets（gspread）/ Google Drive（背�
 | `get_recent_insights.py` / `insight_report.py` | インサイト取得・全期間集計 |
 | `preview_drive_images.py` | Drive候補をコンタクトシート化して目視確認 |
 | `deliver_reel.py` | リールをLINE配信（手動投稿用）|
+| `refresh_preview.py` | 登録済みの投稿のプレビューページを作り直す（画像はそのまま）|
+| `revise_job.py` | プレビューの「修正を頼む」から届いた依頼の受け取り・完了・確認のLINE通知（`revise.yml` から使う）|
+| `apps_script/` | プレビューの「承認する」「保留にする」ボタンの受け口（Apps Script・設定手順は README）|
 | `preview_drive_videos.py` | Drive「動画」のコマをシート化して目視確認（案B・flipbook の題材選び）|
 | `video_frames.py` | 動画から等間隔のコマを切り出す（ffmpeg）|
 
@@ -147,7 +150,9 @@ seed が複数ある場合はスペース区切りで渡す。
 
 ## 修正依頼のフロー
 
-修正はすべて**チャット経由**（シート経由の自動修正フローは 2026-07-11 に廃止済み）。
+修正は**チャット経由**、または**プレビューの「修正を頼む」**から受ける
+（後者は GitHub Actions `revise.yml` で Claude Code が下と同じ手順で直し、LINE で知らせる。
+仕組みは `apps_script/README.md`）。シート経由の自動修正（Groq）は 2026-07-11 に廃止済みで、復活させない。
 
 1. チャットで修正指示を受けて content.json を直す。**スライドの文言を変えたら、
    キャプションの同じ内容の箇所も必ず一緒に直す**（指示が「スライド3」だけでも）

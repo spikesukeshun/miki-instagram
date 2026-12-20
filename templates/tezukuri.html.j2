@@ -1,0 +1,333 @@
+<!doctype html><html lang=ja><head><meta charset=utf-8><title>RENDERING</title>
+{# 手づくりデザインのテンプレート。描画の入口は tezukuri_render.render_slide()。
+   .fit … 枠（幅・高さ固定）に文字が入るまで --s を下げる。下限 fit_min を割ったら NG。
+   .bound … 枠を持たない文字（pen_notes の書き込み）。画像の外に出たら NG。
+   .j … 文字ごとに少し傾ける（手書きの揺れ）。乱数は固定シードなので毎回同じ絵になる。 #}
+<style>
+{{ font_css | safe }}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:1080px;height:1350px;overflow:hidden;background:#fff}
+section{position:relative;width:1080px;height:1350px;overflow:hidden}
+.a{position:absolute}.pre{white-space:pre}.v{writing-mode:vertical-rl}
+.fit{position:absolute;white-space:pre;font-size:calc(var(--s,1) * var(--f))}
+.c{display:inline-block}svg{position:absolute;overflow:visible}
+.ln{fill:none;stroke-linecap:round;stroke-linejoin:round;filter:url(#r)}
+.ph{position:absolute;inset:0;background-size:cover;background-repeat:no-repeat}
+.tex:after{content:"";position:absolute;inset:0;pointer-events:none;mix-blend-mode:multiply;opacity:var(--t,.35);background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='500' height='500'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.7' numOctaves='4' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .45 0 0 0 0 .4 0 0 0 0 .33 0 0 0 1.6 -.65'/%3E%3C/filter%3E%3Crect width='500' height='500' filter='url(%23n)'/%3E%3C/svg%3E")}
+.ym{font-family:'Yusei Magic'}.k{font-family:'Klee One';font-weight:600}.z{font-family:'Zen Kurenaido'}.b{font-family:'Yuji Boku'}.mg{font-family:'Zen Maru Gothic';font-weight:700}.w{font-family:'BIZ UDMincho'}
+/* pen（案10） */
+.pen{color:#fffdf2;background:#222;font-family:'Yusei Magic'}.ye{color:#ffd94a}.ink{color:#2b2623}.or{color:#c9731a}
+.torn{position:absolute;left:-20px;right:-20px;bottom:-40px;background:#f6efdf;filter:url(#r) drop-shadow(0 -5px 5px #0005)}
+/* dayori（案3） */
+.dayori{--t:.75;background:#d8ccb0;color:#2a3260}.dayori .bx{position:absolute;border:5px solid #2a3260;filter:url(#r)}
+.red{color:#d23c30}.stroke{-webkit-text-stroke:2px currentColor}
+.ht{filter:grayscale(1) contrast(1.5) brightness(1.12)}.htw{position:absolute;overflow:hidden;mix-blend-mode:multiply;background:#fff}
+.htw i{position:absolute;inset:0;background:#2a3260;mix-blend-mode:screen}
+/* memo（案4） */
+.memo{background:#f7f8f1;color:#7c9a86;font-family:'Zen Maru Gothic';font-weight:700}.memo .f{position:absolute;border:3px solid #9db9a6}
+.memo .lb{position:absolute;background:#dce8dd;font-size:34px;padding:8px 20px;white-space:pre}.pen-ink{color:#20305e}.mred{color:#cf3a34;-webkit-text-stroke:1.5px #cf3a34}
+.photo{position:absolute;background-size:cover;background-position:50% 50%;border:14px solid #fff;box-shadow:0 3px 8px #0004}
+.rs{--t:.5;background:#b98d63}.rc{position:absolute;left:100px;right:100px;background:#fdfcf8;color:#333;font-family:'BIZ UDMincho';box-shadow:0 8px 20px #0006;transform:rotate(-1deg)}
+.rw p{display:flex;justify-content:space-between;white-space:pre}.rw b{font-weight:400}
+</style></head><body>
+<svg width=0 height=0 style="position:absolute"><filter id=r x=-10% y=-10% width=120% height=120%><feTurbulence baseFrequency=.018 numOctaves=3 seed=4 result=n /><feDisplacementMap in=SourceGraphic in2=n scale=10 /></filter>
+<defs><g id=bd><path d="M0 150H400V190H0ZM24 190V230M376 190V230"/><path d="M130 150C140 84 220 80 280 90C340 98 376 116 384 150Z"/><circle cx=76 cy=100 r=48 /></g></defs></svg>
+
+{% macro fit(x, y, w, h, f, cls='', style='') -%}
+<div class="fit {{ cls }}" style="left:{{x}}px;top:{{y}}px;width:{{w}}px;height:{{h}}px;--f:{{f}}px;{{ style }}">{{ caller() }}</div>
+{%- endmacro %}
+{% macro photo_bg(dim, extra='') -%}
+<div class=ph style="background-image:url(bg.jpg);background-position:{{ fx }} {{ focus }};filter:brightness({{ s.get('dim', dim) }});{{ extra }}"></div>
+{%- endmacro %}
+{% macro cta_block(x, w, title_f, ink, y0=100) -%}
+{% call fit(x, y0, w, 240, title_f, 'j ' ~ ink, 'line-height:1.35') %}{{ s.title }}{% endcall %}
+{% call fit(x, y0 + 250, w, 60, 38, '', 'line-height:1.4') %}{{ cta.exclusion }}{% endcall %}
+{% call fit(x, 450, w, 400, 64, 'j', 'line-height:1.5') %}{{ s.get('body', '') }}{% endcall %}
+{% call fit(x, 880, w, 360, 44, '', 'line-height:1.7') %}{{ s.subtitle }} 💌{% endcall %}
+{%- endmacro %}
+
+{# =================================== pen =================================== #}
+{% if design == 'pen' %}
+<section class=pen>
+{% if t == 'pen_cover' %}
+ {{ photo_bg(0.7) }}
+ {% call fit(70, 70, 940, 480, 140, 'j', 'line-height:1.26;transform:rotate(-3deg)') %}{{ s.title }}{% endcall %}
+ {% if s.get('mark') == 'circle' %}{% set b = s.mark_box %}
+ <svg class=ln style="left:0;top:0" width=1080 height=1350 stroke=#ffd94a stroke-width=10><ellipse cx="{{ b[0] + b[2]/2 }}" cy="{{ b[1] + b[3]/2 }}" rx="{{ b[2]/2 }}" ry="{{ b[3]/2 }}" transform="rotate(-4 {{ b[0] + b[2]/2 }} {{ b[1] + b[3]/2 }})"/></svg>
+ {% elif s.get('mark') == 'ox' %}
+ <svg class=ln style="left:0;top:780px" width=1080 height=460 stroke-width=30><path stroke=#ffd94a d="M290 30C120 20 70 180 110 280C160 410 400 400 450 250C490 110 380 20 250 40"/><path stroke=#fffdf2 d="M640 50C760 160 860 270 960 380M950 40C860 160 740 270 630 390"/></svg>
+ {% endif %}
+ {% if s.get('sub') %}{% call fit(70, 1170, 940, 130, 72, 'ye j', 'transform:rotate(-2deg)') %}{{ s.sub }}{% endcall %}{% endif %}
+
+{% elif t == 'pen_notes' %}
+ {{ photo_bg(0.66) }}
+ {% call fit(60, 55, 960, 130, 84, 'j', 'transform:rotate(-2deg)') %}{{ s.title }}{% endcall %}
+ <svg class=ln style="left:0;top:0" width=1080 height=1350 stroke=#fffdf2 stroke-width=8>
+ {% for n in s.notes %}{% if n.get('arrow') %}<path d="{{ arrow(*n.arrow) }}"/>{% endif %}{% endfor %}</svg>
+ {% for n in s.notes %}
+ <div class="a pre bound j {{ 'ye' if n.get('color', 'yellow') == 'yellow' else '' }}" style="left:{{ n.at[0] }}px;top:{{ n.at[1] }}px;font-size:{{ n.get('size', 62) }}px;line-height:1.3">{{ n.text }}</div>
+ {% endfor %}
+ {% if s.get('footer') %}{% call fit(70, 1110, 940, 200, 66, 'j', 'line-height:1.4;transform:rotate(-2deg)') %}{{ s.footer }}{% endcall %}{% endif %}
+
+{% elif t == 'pen_paper' %}
+ {% set top = s.get('paper_top', 360 if s.get('items') else 720) %}
+ <div class=ph style="background-image:url(bg.jpg);background-position:{{ fx }} {{ focus }};bottom:{{ 1350 - top - 60 }}px"></div>
+ <div class="torn tex" style="top:{{ top }}px"></div>
+ {% call fit(80, top + 70, 920, 1350 - top - 120, 10, 'ink', 'white-space:normal') %}
+  <div class="pre j" style="font-size:{{ 8.8 if s.get('items') else 12.4 }}em;line-height:1.28;width:fit-content;transform:rotate(-2deg)">{{ s.title }}</div>
+  <svg style="position:relative;display:block;margin:.6em 0 1.6em" class=ln width=560 height=24 stroke=#e8a33a stroke-width=12><path d="M0 14C180 0 360 18 540 4"/></svg>
+  {% for it in s.get('items', []) %}<div class="pre j" style="font-size:7.8em;line-height:1.9;padding-left:.25em"><span class=or>{{ loop.index }}つ目</span>　{{ it }}</div>{% endfor %}
+  {% if s.get('text') %}<div class="pre j" style="font-size:6.6em;line-height:1.45;margin-top:.5em">{{ s.text }}</div>{% endif %}
+  {% if s.get('note') %}<div class="pre j or" style="font-size:5em;margin-top:.6em">{{ s.note }}</div>{% endif %}
+ {% endcall %}
+
+{% elif t == 'pen_vertical' %}
+ {% set big = s.get('size', 'large' if (s.text | length) <= 20 else 'medium') == 'large' %}
+ {{ photo_bg(0.62 if big else 0.38) }}
+ {% call fit(90, 100, 900, 1020, 150 if big else 70, 'v j', 'line-height:' ~ (1.42 if big else 1.95) ~ ';right:90px;left:auto') %}{{ hl(s.text, s.get('highlight')) | safe }}{% endcall %}
+ {% if s.get('footer') %}{% call fit(80, 1160, 920, 130, 70, 'j ye', 'transform:rotate(-3deg)') %}{{ s.footer }}{% endcall %}{% endif %}
+
+{% elif t == 'pen_versus' %}
+ <div class=ph style="background-image:url(bg.jpg);background-position:{{ fx }} 30%;filter:grayscale(1) brightness(.42);bottom:675px"></div>
+ <div class=ph style="background-image:url(bg.jpg);background-position:{{ fx }} 70%;filter:brightness(.5);top:675px"></div>
+ <svg class=ln style="left:0;top:655px" width=1080 height=40 stroke=#fffdf2 stroke-width=12><path d="M-20 20H1100"/></svg>
+ <svg class=ln style="left:0;top:0" width=1080 height=1350 stroke-width=22><path stroke=#fffdf2 d="M80 90L240 260M236 86L84 264"/><path stroke=#ffd94a d="M170 760C70 750 50 880 90 930C140 1000 260 970 264 870C266 790 210 750 140 766"/></svg>
+ {% call fit(300, 100, 730, 150, 92, 'j') %}{{ s.bad.title }}{% endcall %}
+ {% call fit(90, 330, 940, 300, 68, 'j', 'line-height:1.47') %}{{ s.bad.text }}{% endcall %}
+ {% call fit(300, 780, 730, 150, 92, 'j ye') %}{{ s.good.title }}{% endcall %}
+ {% call fit(90, 1010, 940, 300, 68, 'j', 'line-height:1.47') %}{{ s.good.text }}{% endcall %}
+
+{% elif t == 'pen_text' %}
+ {{ photo_bg(0.42) }}
+ {% call fit(60, 70, 960, 280, 96, 'j', 'line-height:1.3;transform:rotate(-2deg)') %}{{ s.title }}{% endcall %}
+ <svg class=ln style="left:70px;top:{{ 75 + 125 * (s.title.count('\n') + 1) }}px" width=480 height=30 stroke=#ffd94a stroke-width=12><path d="M0 14C150 0 300 18 470 4"/></svg>
+ {% call fit(70, 440, 940, 820, 70, 'j', 'line-height:1.6') %}{{ hl(s.text, s.get('highlight')) | safe }}{% endcall %}
+
+{% elif t == 'cta' %}
+ {{ photo_bg(0.4) }}
+ {{ cta_block(70, 940, 66, 'ye') }}
+{% endif %}
+</section>
+
+{# ================================== dayori ================================== #}
+{% elif design == 'dayori' %}
+<section class="dayori tex">
+{% if t == 'dayori_cover' and s.variant == 'gogai' %}
+ <div class=a style="left:50px;top:50px;width:300px;height:570px;background:#2a3260;filter:url(#r)"></div>
+ <div class="a v b pre" style="left:70px;top:75px;font-size:250px;line-height:260px;color:#d8ccb0">号外</div>
+ {% call fit(400, 60, 620, 650, 128, 'v ym j stroke', 'line-height:1.48;right:60px;left:auto') %}{{ s.title }}{% endcall %}
+ <div class=htw style="left:50px;top:740px;width:560px;height:340px"><div class="ph ht" style="background-image:url(bg.jpg);background-position:{{ fx }} {{ focus }}"></div><i></i></div>
+ {% if s.get('lead') %}{% call fit(640, 880, 400, 210, 40, 'k j', 'line-height:1.6') %}{{ s.lead }}{% endcall %}{% endif %}
+ <svg class=ln style="left:50px;top:1115px" width=980 height=20 stroke=#2a3260 stroke-width=5><path d="M0 0H980M0 14H980"/></svg>
+ {% if s.get('footer') %}{% call fit(60, 1150, 960, 170, 58, 'k j', 'line-height:1.42') %}{{ s.footer }}{% endcall %}{% endif %}
+
+{% elif t == 'dayori_cover' and s.variant == 'manga' %}
+ <div class="a k pre" style="left:70px;top:60px;font-size:48px">4コマまんが</div><div class="a k pre" style="right:70px;top:60px;font-size:48px">{{ s.get('issue', '') }}</div>
+ <svg class=ln style="left:60px;top:140px" width=960 height=20 stroke=#2a3260 stroke-width=5><path d="M0 0H960"/></svg>
+ {% call fit(70, 180, 940, 440, 160, 'ym j stroke', 'line-height:1.27') %}{{ s.title }}{% endcall %}
+ <svg class=ln style="left:60px;top:680px" width=960 height=500 stroke=#2a3260 stroke-width=10><path d="M60 330H900V400H60ZM110 400V480M850 400V480"/><path fill=#d8ccb0 d="M330 330C350 220 480 210 600 226C740 240 840 270 860 330Z"/><circle cx=230 cy=246 r=84 fill=#d8ccb0 /><path d="M150 226C160 130 300 130 312 220M196 236l28 10M262 236l-26 10M214 286h30"/><path d="M400 150L360 190M440 130L430 180"/></svg>
+ {% if s.get('speech') %}{% call fit(420, 680, 620, 120, 74, 'ym j', 'transform:rotate(-3deg)') %}{{ s.speech }}{% endcall %}{% endif %}
+ {% if s.get('footer') %}{% call fit(80, 1205, 920, 100, 60, 'k j') %}{{ s.footer }}{% endcall %}{% endif %}
+
+{% elif t == 'dayori_cover' and s.variant == 'test' %}
+ <div class=bx style="left:50px;top:50px;width:980px;height:150px"></div>
+ {% call fit(85, 88, 910, 80, 40, 'k') %}{{ s.get('test_name', '生活テスト') }}　　名前 <span class=z style="font-size:1.1em">{{ s.get('name', 'おつかれさま子') }}</span>{% endcall %}
+ {% call fit(80, 280, 940, 520, 150, 'ym j stroke', 'line-height:1.3') %}{{ s.title }}{% endcall %}
+ <svg class=ln style="left:560px;top:800px" width=460 height=420 stroke=#d23c30 stroke-width=12><path d="M230 210C230 180 270 190 262 222C250 262 190 250 190 204C194 146 290 140 306 208C314 290 190 312 150 250C110 150 220 90 300 124"/><path d="M300 124C340 60 420 110 384 176C450 200 430 290 366 286C360 360 270 380 236 326C180 380 90 340 110 268C40 250 50 150 116 152C110 70 200 40 240 92C256 64 290 80 300 124"/></svg>
+ {% call fit(90, 830, 440, 280, 200, 'z red stroke', 'transform:rotate(-5deg)') %}{{ s.get('score', '100') }}{% endcall %}
+ <svg class=ln style="left:90px;top:1095px" width=380 height=50 stroke=#d23c30 stroke-width=10><path d="M0 20C120 4 240 20 360 4M20 44C120 28 240 44 340 28"/></svg>
+ {% if s.get('footer') %}{% call fit(80, 1210, 920, 100, 58, 'k j') %}{{ s.footer }}{% endcall %}{% endif %}
+
+{% elif t == 'dayori_voices' %}
+ <div class=a style="left:50px;top:55px;width:980px;height:150px;background:#2a3260;filter:url(#r)"></div>
+ {% call fit(90, 70, 920, 125, 78, 'b j', 'color:#d8ccb0') %}{{ s.title }}{% endcall %}
+ {% for v in s.voices %}{% set y = 260 + loop.index0 * 285 %}
+ <div class=bx style="left:50px;top:{{ y }}px;width:980px;height:250px"></div>
+ <svg class=ln style="left:80px;top:{{ y + 10 }}px" width=220 height=230 stroke=#2a3260 stroke-width=7>
+  {% set ic = v.get('icon', 'shoe') %}
+  {% if ic == 'shoe' %}<path d="M30 50C30 90 34 130 30 180H70V150L110 180H196C200 150 170 140 140 130C110 115 100 80 96 50ZM112 84l22-10M120 104l22-10"/>
+  {% elif ic == 'elevator' %}<path d="M50 35h120v180h-120zM110 35v180M76 110l12-18l12 18M124 110l12 18l12-18"/>
+  {% elif ic == 'leg' %}<path d="M60 30C56 110 30 140 64 220M160 30C170 110 190 150 150 220M90 110v8M126 110v8M94 150q14-12 28 0M182 60q16 12 8 28"/>
+  {% elif ic == 'phone' %}<path d="M70 20h90v190h-90zM98 40h34M115 186v2"/>
+  {% elif ic == 'pillow' %}<path d="M30 80C60 50 160 50 190 80C200 120 200 150 190 180C160 210 60 210 30 180C20 150 20 110 30 80ZM90 120q10 10 20 0M125 120q10 10 20 0"/>
+  {% elif ic == 'cup' %}<path d="M40 70h120l-14 140h-92zM160 100c40 0 40 60 -6 60M80 20q10 20 0 40M120 20q10 20 0 40"/>
+  {% elif ic == 'clock' %}<circle cx=110 cy=120 r=85 /><path d="M110 120V70M110 120l40 20"/>
+  {% elif ic == 'bag' %}<path d="M30 80h160v130h-160zM75 80V50q35-40 70 0v30"/>
+  {% endif %}</svg>
+ {% call fit(330, y + 30, 680, 60, 46, 'k') %}{{ v.who }}{% endcall %}
+ {% call fit(320, y + 100, 700, 110, 62, 'k j') %}{{ v.say }}{% endcall %}
+ {% endfor %}
+ {% if s.get('footer') %}{% call fit(80, 1140, 920, 160, 84, 'b j') %}{{ s.footer }}{% endcall %}{% endif %}
+
+{% elif t == 'dayori_manga' %}
+ {% set px = [50, 555, 50, 555] %}{% set py = [50, 50, 670, 670] %}
+ {% set faces = {'determined': '<path d="M56 94l14 6M98 94l-14 6M68 124h18"/>',
+                 'sleep': '<path d="M50 98q9 9 18 0M84 98q9 9 18 0"/><ellipse cx=78 cy=124 rx=8 ry=6 />',
+                 'surprise': '<circle cx=58 cy=96 r=9 /><circle cx=94 cy=96 r=9 /><ellipse cx=76 cy=124 rx=10 ry=12 /><path d="M40 36L24 10M76 30V0M112 36L128 10"/>',
+                 'smile': '<path d="M50 96h18M84 96h18M66 122q12 8 24 0M130 70q16 14 4 30q-14-10-4-30"/>'} %}
+ {% for p in s.panels %}{% set i = loop.index0 %}
+ <div class=bx style="left:{{ px[i] }}px;top:{{ py[i] }}px;width:475px;height:590px"></div>
+ <div class="a ym" style="left:{{ px[i] + 25 }}px;top:{{ py[i] + 15 }}px;font-size:54px">{{ loop.index }}</div>
+ {% if p.get('small') %}<div class="a k pre" style="left:{{ px[i] + 105 }}px;top:{{ py[i] + 20 }}px;font-size:46px">{{ p.small }}</div>{% endif %}
+ {% call fit(px[i] + 30, py[i] + 90, 420, 230, 62, 'ym j', 'line-height:1.35') %}{{ p.text }}{% endcall %}
+ <svg class=ln style="left:0;top:0" width=1080 height=1350 stroke=#2a3260 stroke-width=7><g transform="translate({{ px[i] + 38 }} {{ py[i] + 330 }})"><use href=#bd />{{ faces[p.get('face', 'smile')] | safe }}</g></svg>
+ {% endfor %}
+ <div class="a k" style="right:60px;top:1272px;font-size:40px">おわり</div>
+
+{% elif t == 'dayori_test' %}
+ {% for q in s.questions %}{% set y = 60 + loop.index0 * 380 %}
+ {% call fit(70, y, 960, 90, 52, 'k', 'line-height:1.5') %}問{{ loop.index }}　{{ q.q }}{% endcall %}
+ <svg class=ln style="left:0;top:0" width=1080 height=1350 stroke=#2a3260 stroke-width=5><path d="M150 {{ y + 110 }}H930V{{ y + 290 }}H150Z"/></svg>
+ {% call fit(180, y + 130, 620, 140, 84, 'z j', '-webkit-text-stroke:1.5px currentColor') %}{{ q.a }}{% endcall %}
+ <svg class=ln style="left:0;top:0" width=1080 height=1350 stroke=#d23c30 stroke-width=11>
+ {% if q.get('mark', 'circle') == 'hanamaru' %}<g transform="translate(735 {{ y + 70 }}) scale(.62)"><path d="M230 210C230 180 270 190 262 222C250 262 190 250 190 204C194 146 290 140 306 208C314 290 190 312 150 250C110 150 220 90 300 124"/><path d="M300 124C340 60 420 110 384 176C450 200 430 290 366 286C360 360 270 380 236 326C180 380 90 340 110 268C40 250 50 150 116 152C110 70 200 40 240 92C256 64 290 80 300 124"/></g>
+ {% else %}<path d="M850 {{ y + 110 }}C730 {{ y + 100 }} 720 {{ y + 300 }} 840 {{ y + 320 }}C980 {{ y + 330 }} 990 {{ y + 120 }} 830 {{ y + 116 }}"/>{% endif %}</svg>
+ {% endfor %}
+ {% if s.get('comment') %}{% call fit(80, 1180, 920, 120, 64, 'z red j', '-webkit-text-stroke:2px currentColor;transform:rotate(-2deg)') %}{{ s.comment }}{% endcall %}{% endif %}
+
+{% elif t == 'dayori_text' %}
+ <div class=a style="left:50px;top:55px;width:980px;height:150px;background:#2a3260;filter:url(#r)"></div>
+ {% call fit(90, 70, 920, 125, 78, 'b j', 'color:#d8ccb0') %}{{ s.title }}{% endcall %}
+ {% call fit(80, 270, 920, 830, 62, 'k j', 'line-height:1.75') %}{{ hl(s.text, None) | safe }}{% endcall %}
+ <svg class=ln style="left:60px;top:1125px" width=960 height=20 stroke=#2a3260 stroke-width=5><path d="M0 0H960"/></svg>
+ {% if s.get('footer') %}{% call fit(80, 1160, 920, 150, 72, 'b j') %}{{ s.footer }}{% endcall %}{% endif %}
+
+{% elif t == 'cta' %}
+ <div class=bx style="left:50px;top:60px;width:980px;height:1230px"></div>
+ {{ cta_block(100, 880, 60, 'ym') }}
+{% endif %}
+</section>
+
+{# =================================== memo =================================== #}
+{% elif design == 'memo' %}
+{% set receipt = (t == 'memo_receipt') or (t == 'memo_cover' and s.variant == 'receipt') %}
+{% set cream = (t == 'memo_report') or (t == 'memo_cover' and s.variant == 'report') %}
+<section class="memo tex {{ 'rs' if receipt else '' }}" {% if cream %}style="background:#f3ead2"{% endif %}>
+{% if t == 'memo_cover' and s.variant == 'monshin' %}
+ <div class="a pre" style="left:70px;top:70px;font-size:56px">記入日　<span class="k pen-ink">{{ s.get('date', '') }}</span></div><div class="a pre" style="right:70px;top:70px;font-size:56px">担当　<span class="k pen-ink">MIKI</span></div>
+ <div class=f style="left:60px;top:175px;width:960px;height:690px"></div><div class=lb style="left:60px;top:175px">{{ s.get('label', 'お名前を書く前に') }}</div>
+ {% call fit(105, 262, 620, 580, 146, 'k pen-ink j', 'line-height:1.31') %}{{ s.title }}{% endcall %}
+ <div class=photo style="left:680px;top:630px;width:290px;height:200px;background-image:url(bg.jpg);background-position:{{ fx }} {{ focus }};transform:rotate(5deg)"></div>
+ <div class=f style="left:60px;top:900px;width:960px;height:380px"></div><div class=lb style="left:60px;top:900px">{{ s.get('options_label', 'いちばん近いもの') }}</div>
+ {% for o in s.get('options', []) %}
+ {% call fit(110, 990 + loop.index0 * 120, 880, 110, 60, '', 'color:#5d7a67;line-height:1.8') %}□　{{ o.text }}{% endcall %}
+ {% if o.get('checked') %}<svg class=ln style="left:100px;top:{{ 990 + loop.index0 * 120 }}px" width=160 height=120 stroke=#cf3a34 stroke-width=13><path d="M14 50L46 86L104 4"/></svg>{% endif %}
+ {% endfor %}
+
+{% elif t == 'memo_cover' and s.variant == 'report' %}
+ <div class=f style="left:60px;top:60px;width:960px;height:1230px;border:8px double #7c9a86"></div>
+ <div class="a pre" style="left:0;width:1080px;text-align:center;top:130px;font-size:54px">{{ s.get('term', '') }}</div>
+ {% call fit(90, 250, 900, 500, 180, 'k j', 'line-height:1.31;color:#4f6f5b;text-align:center') %}{{ s.title }}{% endcall %}
+ <div class=photo style="left:330px;top:790px;width:420px;height:280px;background-image:url(bg.jpg);background-position:{{ fx }} {{ focus }};transform:rotate(-2deg)"></div>
+ {% call fit(150, 1130, 640, 70, 50) %}なまえ　<span class="k pen-ink">{{ s.get('name', '') }}</span>{% endcall %}
+ <div class="a pre" style="left:150px;top:1205px;font-size:50px">たんにん　<span class="k pen-ink">MIKI</span></div>
+ <svg class=ln style="left:800px;top:1060px" width=170 height=170 stroke=#cf3a34 stroke-width=8><circle cx=85 cy=85 r=68 /></svg><div class="a v k" style="left:845px;top:1090px;font-size:54px;line-height:80px;color:#cf3a34">見た</div>
+
+{% elif t == 'memo_cover' and s.variant == 'receipt' %}
+ <div class=rc style="top:60px;bottom:-40px">
+ {% call fit(40, 60, 800, 70, 44, '', 'text-align:center') %}{{ s.get('header', '領収書ではありません') }}{% endcall %}
+ {% call fit(40, 150, 800, 620, 158, 'k pen-ink j', 'line-height:1.27;text-align:center') %}{{ s.title }}{% endcall %}
+ <div class=a style="left:70px;right:70px;top:800px;border-top:5px dashed #555"></div>
+ {% call fit(70, 830, 740, 270, 50, '', 'line-height:1.68') %}{{ s.get('meta', []) | join('\n') }}{% endcall %}
+ {% if s.get('footer') %}{% call fit(70, 1120, 740, 110, 74, 'z mred', 'transform:rotate(-3deg)') %}{{ s.footer }}{% endcall %}{% endif %}
+ </div>
+
+{% elif t == 'memo_check' %}
+ {% call fit(70, 55, 940, 120, 82, 'k pen-ink j') %}{{ s.title }}{% endcall %}
+ {% set n = s['items'] | length %}{% set rh = (800 / n) | int %}
+ <div class=f style="left:60px;top:200px;width:960px;height:800px"></div>
+ <svg style="left:60px;top:200px" width=960 height=800 stroke=#9db9a6 stroke-width=3>{% for i in range(1, n) %}<path d="M0 {{ i * rh }}H960"/>{% endfor %}</svg>
+ {% set checked = s.get('checked', 'all') %}
+ {% for it in s['items'] %}{% set y = 200 + loop.index0 * rh %}
+ {% call fit(100, y + (rh - 100) / 2, 900, 100, 60, '', 'color:#5d7a67;line-height:1.67') %}□　{{ it }}{% endcall %}
+ {% if checked == 'all' or loop.index in checked %}<svg class=ln style="left:104px;top:{{ y + rh / 2 - 60 }}px" width=110 height=100 stroke=#cf3a34 stroke-width=13><path d="M0 50L32 86L92 0"/></svg>{% endif %}
+ {% endfor %}
+ {% if s.get('comment') %}{% call fit(90, 1040, 920, 260, 74, 'z mred j', 'line-height:1.42;transform:rotate(-2deg)') %}{{ s.comment }}{% endcall %}{% endif %}
+
+{% elif t == 'memo_report' %}
+ {% set n = s.rows | length %}{% set rh = 190 %}{% set th = 110 + n * rh %}
+ <div class=f style="left:60px;top:60px;width:960px;height:{{ th }}px;border-width:5px"></div>
+ <svg style="left:60px;top:60px" width=960 height={{ th }} stroke=#9db9a6 stroke-width=4><path d="M260 0V{{ th }}M410 0V{{ th }}{% for i in range(n) %}M0 {{ 110 + i * rh }}H960{% endfor %}"/></svg>
+ <div class=a style="left:110px;top:80px;font-size:46px">教科</div><div class=a style="left:345px;top:80px;font-size:46px">評価</div><div class=a style="left:660px;top:80px;font-size:46px">ひとこと</div>
+ {% for r in s.rows %}{% set y = 170 + loop.index0 * rh %}
+ {% call fit(70, y + 40, 180, 110, 62, '', 'color:#4f6f5b;text-align:center;line-height:1.77') %}{{ r.subject }}{% endcall %}
+ {% call fit(270, y + 20, 130, 150, 100, 'k pen-ink j', 'text-align:center;line-height:1.5;' ~ ('color:#cf3a34' if r.get('red') else '')) %}{{ r.grade }}{% endcall %}
+ {% call fit(430, y + 40, 580, 110, 56, 'k pen-ink j', 'line-height:1.96') %}{{ r.get('comment', '') }}{% endcall %}
+ {% endfor %}
+ {% if s.get('comment') %}
+ <div class=f style="left:60px;top:{{ 90 + th }}px;width:960px;height:{{ 1290 - 90 - th }}px;border-width:5px"></div><div class=lb style="left:60px;top:{{ 90 + th }}px">{{ s.get('comment_label', '担任から') }}</div>
+ {% call fit(110, 90 + th + 80, 880, 1290 - th - 200, 60, 'k pen-ink j', 'line-height:1.73') %}{{ s.comment }}{% endcall %}
+ {% endif %}
+
+{% elif t == 'memo_receipt' %}
+ <div class=rc style="top:-40px;bottom:60px">
+ {% set n = s.lines | length %}
+ <div class="a rw" style="left:70px;right:70px;top:110px;font-size:60px">{% for l in s.lines %}<p style="line-height:{{ (520 / n) | int }}px">{{ l.name }}<b>{{ l.value }}</b></p>{% endfor %}</div>
+ {% if s.get('circle') %}{% set cy = 110 + (520 / n) * (s.circle - 0.5) %}
+ <svg class=ln style="left:0;top:0" width=880 height=1350 stroke=#cf3a34 stroke-width=9><path d="M440 {{ cy - 50 }}C180 {{ cy - 60 }} 60 {{ cy - 30 }} 66 {{ cy + 8 }}C80 {{ cy + 70 }} 760 {{ cy + 70 }} 808 {{ cy + 6 }}C810 {{ cy - 50 }} 540 {{ cy - 56 }} 360 {{ cy - 48 }}"/></svg>{% endif %}
+ <div class=a style="left:70px;right:70px;top:680px;border-top:5px dashed #555"></div>
+ {% if s.get('total') %}{% call fit(70, 710, 740, 130, 84, 'rw', 'font-weight:700;width:740px') %}<p>{{ s.total.name }}<b>{{ s.total.value }}</b></p>{% endcall %}{% endif %}
+ {% if s.get('change') %}{% call fit(70, 850, 740, 110, 60, 'rw', 'width:740px') %}<p>{{ s.change.name }}<b>{{ s.change.value }}</b></p>{% endcall %}{% endif %}
+ {% if s.get('comment') %}{% call fit(70, 1010, 740, 230, 74, 'z mred j', 'line-height:1.35;transform:rotate(-3deg)') %}{{ s.comment }}{% endcall %}{% endif %}
+ </div>
+
+{% elif t == 'memo_text' %}
+ {% call fit(70, 55, 940, 130, 84, 'k pen-ink j') %}{{ s.title }}{% endcall %}
+ <div class=f style="left:60px;top:210px;width:960px;height:1070px"></div><div class=lb style="left:60px;top:210px">{{ s.get('label', 'メモ') }}</div>
+ {% if s.get('show_photo') %}<div class=photo style="left:620px;top:860px;width:360px;height:360px;background-image:url(bg.jpg);background-position:{{ fx }} {{ focus }};transform:rotate(4deg)"></div>{% endif %}
+ {% call fit(110, 310, 880, 540 if s.get('show_photo') else 920, 64, 'k pen-ink j', 'line-height:1.7') %}{{ s.text }}{% endcall %}
+ {% if s.get('comment') %}{% call fit(110, 900, 480 if s.get('show_photo') else 880, 340, 72, 'z mred j', 'line-height:1.4') %}{{ s.comment }}{% endcall %}{% endif %}
+
+{% elif t == 'cta' %}
+ <div class=f style="left:60px;top:60px;width:960px;height:1230px"></div><div class=lb style="left:60px;top:60px">ご予約について</div>
+ {{ cta_block(110, 860, 56, 'k pen-ink', 140) }}
+{% endif %}
+</section>
+{% endif %}
+
+<script>
+(async () => {
+  const err = [], scales = [];
+  try {
+    await Promise.all([...document.fonts].map(f => f.load().catch(() => null)));
+    await document.fonts.ready;
+    const bad = [...document.fonts].filter(f => f.status !== 'loaded').map(f => f.family);
+    if (bad.length) err.push('フォントを読み込めません: ' + bad.join(', '));
+    // 枠に入るまで縮める
+    for (const el of document.querySelectorAll('.fit')) {
+      let s = 1;
+      const over = () => el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1;
+      el.style.setProperty('--s', s);
+      while (over() && s > {{ fit_min }}) { s = Math.round((s - 0.02) * 100) / 100; el.style.setProperty('--s', s); }
+      scales.push(s);
+      if (over()) err.push('文字が枠に入りません「' + el.textContent.trim().slice(0, 24) + '」（' + el.scrollWidth + 'x' + el.scrollHeight + ' > ' + el.clientWidth + 'x' + el.clientHeight + '）');
+    }
+    // 画像の外に出ていないか（枠を持たない書き込みも含む）
+    for (const el of document.querySelectorAll('.fit,.bound')) {
+      const r = el.getBoundingClientRect();
+      if (r.left < 20 || r.top < 20 || r.right > 1060 || r.bottom > 1330)
+        err.push('画像の端に近すぎます「' + el.textContent.trim().slice(0, 24) + '」');
+    }
+    // 手書きの揺れ（固定シード）
+    let r = {{ seed }};
+    const R = () => (r = (r * 16807) % 2147483647) / 2147483647 - .5;
+    document.querySelectorAll('.j').forEach(e => {
+      const w = document.createTreeWalker(e, 4), t = [];
+      while (w.nextNode()) t.push(w.currentNode);
+      t.forEach(n => {
+        const f = document.createDocumentFragment();
+        [...n.data].forEach(c => {
+          if (c === '\n') { f.append(c); return; }
+          const s = document.createElement('span'); s.className = 'c'; s.textContent = c;
+          if (c === ' ' || c === '　') s.style.whiteSpace = 'pre';
+          s.style.transform = `translate(${R()*4}px,${R()*7}px) rotate(${R()*6}deg) scale(${1+R()*.09})`;
+          f.append(s);
+        });
+        n.replaceWith(f);
+      });
+    });
+  } catch (e) { err.push(String(e)); }
+  document.body.dataset.scales = scales.join(',');
+  document.title = err.length ? 'NG: ' + err.join(' / ') : 'OK';
+})();
+</script></body></html>

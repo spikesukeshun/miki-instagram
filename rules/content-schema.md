@@ -88,7 +88,7 @@ Claude Code が新規投稿のたびに手書きするファイルの仕様。
 
 | フィールド | 必須 | 内容 |
 |---|---|---|
-| `type` | ✅ | 案A: `cover` / `text` / `list` / `price` / `cta` / `raw` ／ 案B: `frame` / `phrase` / `tile`。正は `generate_carousel.py` の `generators` 辞書で、`review_post.py` の `VALID_SLIDE_TYPES` と一致していることを `check_repo_sync.py` が見張る |
+| `type` | ✅ | 案A: `cover` / `text` / `list` / `price` / `cta` / `raw` ／ 案B: `frame` / `phrase` / `tile` ／ 手づくり: 下記の16種。正は `generate_carousel.py` の `generators` 辞書で、`review_post.py` の `VALID_SLIDE_TYPES` と一致していることを `check_repo_sync.py` が見張る |
 | `title` | ✅ | 見出し。`\n` で改行可（高さは動的計算されるので固定値の心配は不要）。**案Bの `phrase` / `tile` は title を持たない**（写真の上に置く文字が `phrase`）。`frame` は表紙のコマにだけ任意で書ける（下記）|
 | `bg_strategy` | ✅ | 背景の取り方。下記参照 |
 | `reuse_source` `reuse_theme` `reuse_filename` | ✅ | `reuse` / `edit` のとき**3点セットで必須**。1つでも欠けると `create_post.py` が止まる（下記）|
@@ -126,6 +126,31 @@ Claude Code が新規投稿のたびに手書きするファイルの仕様。
   **型は `cta` のまま変えない** — CTA固定文言チェック・`check_lp_guidance()`・
   末尾CTA検査がすべて `type == "cta"` を見ているので、型を分けると
   予約導線の機械チェックが一斉に効かなくなる
+
+### 手づくりデザイン（`post_style: "tezukuri"`・2026-12〜）
+
+人の手で作ったような見た目の投稿。デザインは3つあり、**1投稿で使うデザインは1つだけ**
+（混ざると `create_post.py` が背景を落とす前に止める）。末尾固定2枚は付かないので、最後は `cta` にする。
+
+| デザイン | 使い方 | 型 |
+|---|---|---|
+| `pen`（案10・メイン） | 写真にペンで書き込む | `pen_cover` / `pen_notes` / `pen_paper` / `pen_vertical` / `pen_versus` / `pen_text` |
+| `dayori`（案3・おふざけ回） | 号外・4コマ・テスト | `dayori_cover` / `dayori_voices` / `dayori_manga` / `dayori_test` / `dayori_text` |
+| `memo`（案4・おふざけ回） | 問診票・通知表・レシート | `memo_cover` / `memo_check` / `memo_report` / `memo_receipt` / `memo_text` |
+
+- CTA は **型を `cta` のまま**、`"layout"` にデザイン名（`pen` / `dayori` / `memo`）を書く（理由は上の案Bと同じ）
+- 型ごとの必須項目・個数の上限・選べる値（`variant` / `mark` / `face` / `icon`）の正は
+  `tezukuri_render.py`（`validate_slide()` と `LIMITS` などの定数）。ここには書き写さない
+- 表紙の種類は `variant` で選ぶ：`dayori_cover` は `gogai`（号外）/ `manga`（4コマ）/ `test`（テスト）、
+  `memo_cover` は `monshin`（問診票）/ `report`（通知表）/ `receipt`（レシート）
+- 位置は 1080×1350 の画面上の px で書く（`pen_cover` の `mark_box: [x, y, 幅, 高さ]`、
+  `pen_notes` の `at: [x, y]` と `arrow: [x1, y1, x2, y2]`）。写真の切り方で位置が変わるので、生成画像を必ず目視する
+- 写真の横位置は `focus_x`（0.0〜1.0・既定 0.5）で変えられる。縦は従来どおり `focus_y`
+- `pen_paper` は `paper_top`（紙の上端の px）で写真の見える高さを変えられる。
+  横長のコースカード（`コース2種類`）は紙を下げないと文字が切れる（2027-01-14 の料金スライドで使用）
+- 文字は自動で縮めて枠に収める。縮めすぎると警告、それでも収まらなければ止まる。改行は `\n` で自分で入れる
+- 写真を見せない型（`dayori_manga` など）も、背景の3点セットは他のスライドと同じく書く
+- 見た目の仕組みは `rules/carousel-design.md`
 
 ### CTAスライドのタイトル（恒久・変更禁止）
 

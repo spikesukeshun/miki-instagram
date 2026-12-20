@@ -9,3 +9,5 @@ groq==1.0.0
 Pillow==11.3.0
 # Drive背景に .HEIC が多数あるため必須（create_post.py が register_heif_opener() する）
 pillow-heif==1.1.1
+# 手づくりデザイン（tezukuri_render.py）のテンプレート
+jinja2==3.1.6

@@ -61,3 +61,4 @@ design_lab/fonts/*.ttc
 threads/pool.json
 # Threads の LINE 通知の送信記録（Actions ではキャッシュで引き継ぐ）
 threads/notify_log.json
+revise_requests.json
