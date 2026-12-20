@@ -138,8 +138,14 @@ def finish_decision(main_status, post_datetime: str, now: datetime, newer_pendin
 # ---- ここから下はシート・LINE を触る ----
 
 def _book():
-    from register_post import get_sheet
-    return get_sheet().spreadsheet
+    """スプレッドシート全体（タブを選ぶため）。gspread 6.0 の Worksheet には .spreadsheet が無いので開き直す。"""
+    import gspread
+    from sheet_client import SCOPES, Credentials, _with_retry
+
+    def _open():
+        creds = Credentials.from_service_account_file("credentials.json", scopes=SCOPES)
+        return gspread.authorize(creds).open_by_key(os.environ["SPREADSHEET_ID"])
+    return _with_retry("スプレッドシート取得", _open, 3, 5)
 
 
 def _tab(book):
