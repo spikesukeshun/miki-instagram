@@ -1,0 +1,67 @@
+{
+  "written_on": "2026-12-26",
+  "summary": "先週（12/14の週）は届いた人373で、いつも（430〜651）より少なめでした。一方でプロフィールを見た人は8.3%（31人）といつもの上の端で、フォロワーは696人（直近29日で+8）です。12/21からの手づくりデザインの3本はまだ集計中（届いた人85・42・93）で、判定は来週以降になります。",
+  "verdicts": [],
+  "standards": [
+    {
+      "tag": "save-list",
+      "what": "保存用のリスト（チェックリスト・〇つの形）を1枚入れる",
+      "since": "2026-11-08",
+      "source": "practice"
+    },
+    {
+      "tag": "cover-number",
+      "what": "表紙タイトルに数字か読者の悩み言葉を入れる",
+      "since": "2026-11-08",
+      "source": "practice"
+    },
+    {
+      "tag": "slot-theme",
+      "what": "枠の割り当て: 月=ブライダル／木=美容情報のQ&A・早見／金=MIKI本人の話",
+      "since": "2026-11-08",
+      "source": "practice"
+    },
+    {
+      "tag": "my-view-paragraph",
+      "what": "スライドかキャプションに「私」の体験・視点の段落を1つ入れる",
+      "since": "2026-11-08",
+      "source": "practice"
+    },
+    {
+      "tag": "who-we-help",
+      "what": "キャプションに、誰のどんな悩みをお手伝いしているかを一文で書く",
+      "since": "2026-11-08",
+      "source": "practice"
+    },
+    {
+      "tag": "humor-hook",
+      "what": "笑える実話か軽いオチを1か所入れて、次のスライドへ引っぱる",
+      "since": "2026-11-08",
+      "source": "practice"
+    }
+  ],
+  "stopped": [],
+  "next": [
+    {
+      "tag": "photo-miki-self",
+      "lever": "photo",
+      "what": "2枚目以降にMIKI本人が写る写真を1枚入れる",
+      "metric": "profile_visits",
+      "why": "直近12週のプロフィール率はbridal 0.0%・menu 1.0%と低い（rewardは1本で3.3%）。予定の枠がすべて手づくりデザインの初回で埋まり、まだ割り当てられていないため持ち越し"
+    },
+    {
+      "tag": "one-question-deep",
+      "lever": "structure",
+      "what": "質問を何問も並べず、1つの質問に絞って深掘りする",
+      "metric": "saved",
+      "why": "1問を深掘りした10/30は保存率2.9%（menuの中央値0.7%）。まだ割り当てられていないため持ち越し"
+    },
+    {
+      "tag": "real-episode",
+      "lever": "topic",
+      "what": "MIKI本人に実際にあった出来事を、1つの話として最後まで書く",
+      "metric": "reach",
+      "why": "12/09の本人の旅の投稿は届いた人720（直近12週のmenuの中央値146）。まだ割り当てられていないため持ち越し"
+    }
+  ]
+}
