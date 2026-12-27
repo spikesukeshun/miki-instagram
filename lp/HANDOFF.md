@@ -106,7 +106,7 @@ favicon は 🌿 で固定（変更するとタブの見た目が変わり別ペ
 |---|---|
 | 未選択（初期状態） | `.../reserve/?storeId=H000075398&staffId=W000048120` |
 | VIPコース | `.../reserve/?storeId=…&staffId=W000048120&couponId=CP00000009971204&add=0&rootCd=10` |
-| スペシャルコース | `…&couponId=CP00000008015550&add=0&rootCd=10` |
+| スペシャルコース | `…&couponId=CP00000013801545&add=0&rootCd=10`（⚠ 新春プラチナ120分・**2027-01-31で期限切れ**。切れたら要差し替え） |
 | インディバ×首肩コリ | `…&couponId=CP00000012928170&add=0&rootCd=10` |
 | バースデー特典 | `…&couponId=CP00000010821510&add=0&rootCd=10` |
 | 星座別アロマ | `…&couponId=CP00000012584055&add=0&rootCd=10` |
