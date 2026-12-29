@@ -1,0 +1,420 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<!-- 投稿の一覧と承認。GitHub Pages で誰でも開けるので、投稿の中身と合言葉はここに書かない。
+     中身は合言葉を知っている端末だけが Apps Script（apps_script/approval.gs の list）から読む。 -->
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#FFFFFF">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="MIKI投稿">
+<title>投稿の一覧 - MIKI</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+[hidden] { display: none !important; }
+html { -webkit-text-size-adjust: 100%; }
+body { background: #fff; color: #262626; max-width: 480px; margin: 0 auto;
+  font-family: -apple-system, 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', sans-serif; }
+button { font-family: inherit; cursor: pointer; }
+button:focus-visible, textarea:focus-visible { outline: 2px solid #C9607A; outline-offset: 2px; }
+.top { position: sticky; top: 0; z-index: 5; background: #fff; border-bottom: 1px solid #EFEFEF;
+  padding: calc(8px + env(safe-area-inset-top)) 16px 8px; display: flex; align-items: center; gap: 10px; min-height: 57px; }
+.top h1 { font-size: 16px; line-height: 1.4; }
+.top .sub { font-size: 12px; color: #737373; }
+.top .grow { flex: 1; min-width: 0; }
+.plain { background: none; border: none; color: #A8405B; font-size: 14px; font-weight: bold; min-height: 40px; padding: 0 4px; white-space: nowrap; }
+.message { margin: 16px; padding: 14px; border-radius: 12px; background: #FFF4F7; color: #6B5360; font-size: 14px; line-height: 1.7; }
+#list { padding-bottom: calc(32px + env(safe-area-inset-bottom)); }
+.group { padding: 20px 16px 4px; font-size: 14px; display: flex; gap: 8px; align-items: baseline; }
+.group span { font-weight: normal; font-size: 13px; color: #737373; }
+.row { width: 100%; display: flex; gap: 12px; align-items: center; text-align: left; background: none; border: none;
+  padding: 10px 16px; color: inherit; }
+.row:active { background: #FAF5F6; }
+.thumb { width: 64px; height: 80px; flex: none; border-radius: 8px; background: #F5EFEC; object-fit: cover; display: block;
+  font-size: 11px; color: #737373; text-align: center; line-height: 80px; }
+.info { flex: 1; min-width: 0; }
+.when { font-size: 15px; font-weight: bold; }
+.lead { font-size: 13px; color: #555; line-height: 1.5; margin-top: 2px; overflow: hidden;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.tag { display: inline-block; font-size: 12px; border-radius: 999px; padding: 2px 9px; margin-top: 5px; background: #F3ECE6; color: #6B5360; }
+.tag.wait { background: #FBE3E9; color: #96304B; }
+.tag.ok { background: #E4F1E6; color: #2D6638; }
+.tag.bad { background: #FCE4DC; color: #96361B; }
+.home { display: block; margin: 24px auto 0; }
+#detail { padding-bottom: calc(170px + env(safe-area-inset-bottom)); }
+.carousel { position: relative; background: #FAFAFA; }
+.track { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; }
+.track::-webkit-scrollbar { display: none; }
+.slide { flex: 0 0 100%; scroll-snap-align: center; aspect-ratio: 4 / 5; display: flex; align-items: center; justify-content: center;
+  font-size: 13px; color: #737373; }
+.slide img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.count { position: absolute; top: 12px; right: 12px; background: rgba(0,0,0,.6); color: #fff; font-size: 12px; padding: 4px 10px; border-radius: 999px; }
+.arrow { position: absolute; top: 50%; margin-top: -20px; width: 40px; height: 40px; border-radius: 50%; border: none;
+  background: rgba(255,255,255,.85); color: #3D1F2D; font-size: 20px; line-height: 1; display: none; }
+.arrow.prev { left: 8px; } .arrow.next { right: 8px; }
+@media (hover: hover) and (pointer: fine) { .arrow { display: block; } }
+.body { padding: 14px 16px 0; font-size: 14px; line-height: 1.75; }
+.caption { white-space: pre-wrap; overflow-wrap: anywhere; }
+.tags { color: #00376B; font-size: 13px; line-height: 1.7; margin-top: 12px; overflow-wrap: anywhere; }
+.bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; background: #fff; border-top: 1px solid #F0D9E0;
+  padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); }
+.bar .inner { max-width: 448px; margin: 0 auto; }
+.status { font-size: 13px; line-height: 1.5; text-align: center; margin-bottom: 8px; color: #6B5360; }
+.buttons { display: flex; gap: 8px; }
+.buttons button { flex: 1; border: 1.5px solid transparent; border-radius: 999px; padding: 12px 0; font-size: 14px; font-weight: bold; min-height: 46px; white-space: nowrap; }
+.buttons button:disabled { opacity: .4; cursor: default; }
+.approve, .send, .go { background: #B84A66; color: #fff; }
+.hold { background: #F3ECE6; color: #6B5360; }
+.buttons .revise { background: #fff; color: #8A4B5E; border-color: #E2C2CC; }
+textarea { width: 100%; min-height: 96px; resize: vertical; border: 1px solid #E2C2CC; border-radius: 12px; padding: 10px 12px;
+  font-size: 16px; font-family: inherit; color: #3D1F2D; }
+.len { font-size: 12px; color: #737373; text-align: right; margin-bottom: 6px; }
+</style>
+</head>
+<body>
+<div class="top">
+  <button class="plain" id="back" hidden>‹ 一覧</button>
+  <div class="grow"><h1 id="title">投稿の一覧</h1><div class="sub" id="sub"></div></div>
+  <button class="plain" id="reload">更新</button>
+</div>
+<div class="message" id="message" role="status" hidden></div>
+<main id="list"></main>
+<main id="detail" hidden>
+  <div class="carousel" id="carousel">
+    <div class="track" id="track"></div>
+    <div class="count" id="count"></div>
+    <button class="arrow prev" id="prev" aria-label="前の画像">‹</button>
+    <button class="arrow next" id="next" aria-label="次の画像">›</button>
+  </div>
+  <div class="body"><div class="caption" id="caption"></div><div class="tags" id="tags"></div></div>
+</main>
+<div class="bar" id="bar" hidden>
+  <div class="inner">
+    <div class="status" id="status" role="status"></div>
+    <div class="buttons" id="main-buttons">
+      <button class="revise" id="btn-revise">修正を頼む</button>
+      <button class="hold" id="btn-hold">保留にする</button>
+      <button class="approve" id="btn-approve">承認する</button>
+    </div>
+    <div class="buttons" id="done-buttons" hidden>
+      <button class="hold" id="btn-list">一覧に戻る</button>
+      <button class="go" id="btn-next">次の確認待ちへ</button>
+    </div>
+    <div id="revise-box" hidden>
+      <textarea id="revise-text" maxlength="1000" aria-label="直してほしいこと" placeholder="直してほしいことを書いてください（例：2枚目のタイトルを「〜」に変えて）"></textarea>
+      <div class="len" id="revise-len">0 / 1000</div>
+      <div class="buttons">
+        <button class="hold" id="btn-cancel">やめる</button>
+        <button class="send" id="btn-send">送る</button>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+(function () {
+  "use strict";
+  var API = "https://script.google.com/macros/s/AKfycbyff6jr2jcolYIBpbyL5v9qdll6-Ggx-piJmIUL8CSbp50d0h363MxQXsstRB3V30KH/exec";
+  var PAGES = "https://spikesukeshun.github.io/miki-instagram/";
+  var RAW = "https://raw.githubusercontent.com/spikesukeshun/miki-instagram/";
+  var STORE = "miki-approval-key";   // プレビューページと同じ名前（同じ端末なら合言葉を共有する）
+  var WAITING = ["確認待ち", "修正済み（確認待ち）"];
+  var CHANGEABLE = ["確認待ち", "承認済み", "保留", "修正依頼", "修正済み（確認待ち）"];
+  var $ = function (id) { return document.getElementById(id); };
+  var posts = [], current = null, busy = false, loadNo = 0, images = {}, drafts = {};
+
+  var m = location.hash.match(/k=([^&]+)/), key = "";
+  try { key = m ? decodeURIComponent(m[1]) : ""; } catch (e) {}
+  var saved = false;
+  try {
+    if (key) localStorage.setItem(STORE, key); else key = localStorage.getItem(STORE) || "";
+    saved = !!key && localStorage.getItem(STORE) === key;
+  } catch (e) {}
+
+  // 合言葉は端末に覚えたら URL から消す（画面共有や履歴から漏れないように）。覚えられない端末でだけ URL に残す。
+  // ホーム画面のアイコンは Safari と保存場所が別なので、追加するときだけ withKey で URL に付ける
+  function pageUrl(slug, withKey) {
+    return location.pathname + (slug ? "?p=" + slug : "") + (withKey || !saved ? "#k=" + encodeURIComponent(key) : "");
+  }
+  function slugInUrl() { return new URLSearchParams(location.search).get("p") || ""; }
+
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;   // シートの文字は必ず文字として出す
+    return e;
+  }
+  function when(p) {
+    var a = p.datetime.match(/\d+/g).map(Number);
+    var day = "日月火水木金土"[new Date(a[0], a[1] - 1, a[2]).getDay()];
+    return a[1] + "/" + a[2] + "（" + day + "）" + p.datetime.slice(11);
+  }
+  function call(params) {
+    params.key = key;
+    return fetch(API, { method: "POST", body: new URLSearchParams(params) }).then(function (r) { return r.json(); });
+  }
+  function message(text) { $("message").textContent = text || ""; $("message").hidden = !text; }
+  function isWaiting(p) { return !p.past && WAITING.indexOf(p.status) >= 0; }
+  function isVideo(f) { return /\.(mp4|mov)$/i.test(f); }
+
+  // 画像はプレビューページと同じ URL（コミット番号入り）を使う。main の URL は直した直後に古い画像が返ることがある
+  function loadImages(p) {
+    if (images[p.rev]) return images[p.rev];
+    var files = p.files.filter(function (f) { return !isVideo(f); });
+    var fallback = files.map(function (f) {
+      return RAW + "main/generated/" + f.split("/").map(encodeURIComponent).join("/") + "?r=" + encodeURIComponent(p.rev);
+    });
+    if (!files.length || p.preview.indexOf(PAGES) !== 0) return (images[p.rev] = Promise.resolve({ urls: fallback }));
+    var want = (p.preview.match(/[?&]v=(\w+)/) || [])[1];
+    var job = fetch(new URL("../" + p.slug + "/" + (want ? "?v=" + want : ""), location.href))
+      .then(function (r) { if (!r.ok) throw 0; return r.text(); })
+      .then(function (html) {
+        var doc = new DOMParser().parseFromString(html, "text/html");
+        var meta = doc.querySelector('meta[name="preview-version"]');
+        if (want && (!meta || meta.content !== want)) { delete images[p.rev]; return { urls: fallback, old: true }; }
+        var urls = [].map.call(doc.querySelectorAll(".slide img"), function (i) { return i.getAttribute("src"); });
+        var good = urls.length === files.length && urls.every(function (u) { return u.indexOf(RAW) === 0; });
+        return { urls: good ? urls : fallback };
+      })
+      .catch(function () { delete images[p.rev]; return { urls: fallback }; });
+    return (images[p.rev] = job);
+  }
+
+  function tagClass(p) {
+    if (p.past || p.status.indexOf("エラー") === 0) return "bad";
+    if (isWaiting(p)) return "wait";
+    return p.status === "承認済み" || p.status === "未投稿" ? "ok" : "";
+  }
+  function statusLabel(p) { return p.status === "未投稿" ? "未投稿（予定の日時に自動で投稿）" : p.status || "ステータスなし"; }
+
+  function renderList() {
+    var box = $("list");
+    box.textContent = "";
+    var groups = [
+      ["確認待ち", isWaiting],
+      ["予定を過ぎた投稿", function (p) { return p.past || p.status.indexOf("エラー") === 0; }],
+      ["修正中", function (p) { return p.status === "修正依頼"; }],
+      ["保留", function (p) { return p.status === "保留"; }],
+      ["承認済み", function (p) { return p.status === "承認済み" || p.status === "未投稿"; }],
+      ["その他", function () { return true; }]
+    ];
+    var rest = posts.slice();
+    groups.forEach(function (g) {
+      var hit = rest.filter(g[1]);
+      rest = rest.filter(function (p) { return hit.indexOf(p) < 0; });
+      if (!hit.length) return;
+      var h = el("h2", "group", g[0]);
+      h.appendChild(el("span", "", hit.length + "件"));
+      box.appendChild(h);
+      hit.forEach(function (p) { box.appendChild(row(p)); });
+    });
+    var n = posts.filter(isWaiting).length;
+    if (!current) $("sub").textContent = n ? "確認待ちが" + n + "件あります" : "確認待ちはありません";
+    if (!posts.length) box.appendChild(el("div", "message", "これからの投稿はまだありません。"));
+    if (saved && !navigator.standalone) {
+      var home = el("button", "plain home", "ホーム画面に追加する");
+      home.onclick = function () {
+        history.replaceState(null, "", pageUrl("", true));
+        home.replaceWith(el("div", "message", "このまま、ブラウザの共有ボタンから「ホーム画面に追加」を選んでください。いまのURLには合言葉が入っているので、URLを人に送らないでください。"));
+      };
+      box.appendChild(home);
+    }
+  }
+  function row(p) {
+    var b = el("button", "row");
+    var t = el("div", "thumb", p.files.some(isVideo) ? "動画" : "");
+    b.appendChild(t);
+    loadImages(p).then(function (r) {
+      if (!r.urls.length) return;
+      var i = el("img", "thumb");
+      i.alt = ""; i.loading = "lazy";
+      i.onerror = function () { i.replaceWith(el("div", "thumb", "画像なし")); };
+      i.src = r.urls[0];
+      t.replaceWith(i);
+    });
+    var info = el("div", "info");
+    info.appendChild(el("div", "when", when(p)));
+    info.appendChild(el("div", "lead", p.caption.split("\n")[0]));
+    info.appendChild(el("span", "tag " + tagClass(p), statusLabel(p)));
+    b.appendChild(info);
+    b.onclick = function () { history.pushState(null, "", pageUrl(p.slug)); route(); };
+    return b;
+  }
+
+  function showStatus(note) {
+    var p = current, can = !p.past && CHANGEABLE.indexOf(p.status) >= 0;
+    var s = $("status");
+    s.textContent = "いまのステータス：";
+    s.appendChild(el("b", "", statusLabel(p)));
+    if (!note && p.past) note = "予定の日時を過ぎているので、ここでは変えられません";
+    else if (!note && !can) note = "この投稿は、ここでは変えられません";
+    else if (!note && p.old) note = "新しい画像を配信中です。数分待ってから「更新」を押してください";
+    if (note) { s.appendChild(el("br")); s.appendChild(document.createTextNode(note)); }
+    $("btn-approve").disabled = busy || !can || !p.ready || p.old || p.status === "承認済み" || p.status === "修正依頼";
+    $("btn-hold").disabled = busy || !can || p.status === "保留";
+    $("btn-revise").disabled = busy || !can;
+  }
+  function mode(name) {   // main / revise / done
+    $("main-buttons").hidden = name !== "main";
+    $("revise-box").hidden = name !== "revise";
+    $("done-buttons").hidden = name !== "done";
+  }
+  function nextWaiting() {
+    return posts.filter(function (p) { return isWaiting(p) && p !== current; })
+      .sort(function (a, b) { return (a.datetime < current.datetime) - (b.datetime < current.datetime) || (a.datetime < b.datetime ? -1 : 1); })[0];
+  }
+
+  function renderDetail() {
+    var p = current;
+    p.ready = false; p.old = false; p.note = "";
+    $("title").textContent = when(p);
+    $("sub").textContent = p.menu;
+    $("caption").textContent = p.caption;
+    $("tags").textContent = p.hashtags;
+    $("track").textContent = "";
+    $("track").scrollLeft = 0;
+    $("carousel").hidden = !p.files.length;
+    $("count").textContent = "";
+    $("revise-text").value = drafts[p.slug] || "";
+    $("revise-len").textContent = $("revise-text").value.length + " / 1000";
+    mode("main");
+    showStatus();
+    loadImages(p).then(function (r) {
+      if (p !== current) return;
+      p.old = !!r.old;
+      if (!r.urls.length) {
+        $("track").appendChild(el("div", "slide", "動画はLINEのメッセージから確認してください"));
+        p.ready = true;
+        return showStatus();
+      }
+      // 全部の画像が出てから承認できるようにする（見えていないまま承認しないため）
+      var left = r.urls.length, failed = false;
+      r.urls.forEach(function (u, i) {
+        var s = el("div", "slide"), im = el("img");
+        im.alt = "スライド" + (i + 1);
+        im.onload = im.onerror = function (ev) {
+          if (ev.type === "error") { failed = true; s.textContent = "画像を読めませんでした"; }
+          if (--left || p !== current) return;
+          p.ready = !failed;
+          if (!busy && $("done-buttons").hidden) showStatus(failed ? "読めない画像があります。「更新」を押してください" : p.note);
+        };
+        im.src = u;
+        s.appendChild(im);
+        $("track").appendChild(s);
+      });
+      countSlides();
+      showStatus(p.note);
+    });
+  }
+  function slideNo() { return Math.round($("track").scrollLeft / ($("track").clientWidth || 1)); }
+  function countSlides() {
+    var n = $("track").children.length;
+    $("count").textContent = Math.min(n, slideNo() + 1) + " / " + n;
+    $("prev").disabled = slideNo() <= 0;
+    $("next").disabled = slideNo() >= n - 1;
+  }
+  function move(d) { $("track").scrollTo({ left: (slideNo() + d) * $("track").clientWidth, behavior: "smooth" }); }
+
+  function route() {
+    var slug = slugInUrl();
+    current = posts.filter(function (p) { return p.slug === slug; })[0] || null;
+    $("list").hidden = !!current;
+    $("detail").hidden = $("bar").hidden = $("back").hidden = !current;
+    if (current) { renderDetail(); window.scrollTo(0, 0); }
+    else { $("title").textContent = "投稿の一覧"; renderList(); }
+  }
+  function toList() { history.pushState(null, "", pageUrl()); route(); load(true); }
+
+  function load(quiet, note) {
+    if (busy) return;
+    var no = ++loadNo;
+    if (!quiet) message("読み込んでいます…");
+    $("reload").disabled = true;
+    call({ action: "list" }).then(function (res) {
+      if (no !== loadNo || busy) return;
+      if (!res.ok) {
+        message(res.error === "投稿が分かりません"
+          ? "一覧の準備がまだ終わっていません（Apps Script を新しいバージョンにすると使えます）。" : "※" + res.error);
+        return;
+      }
+      message("");
+      posts = res.posts;
+      var lost = slugInUrl() && !posts.some(function (p) { return p.slug === slugInUrl(); });
+      if (lost) history.replaceState(null, "", pageUrl());
+      route();
+      if (note && current) { current.note = note; showStatus(note); }
+      if (lost) message("その投稿は、投稿済みか一覧にない投稿です。");
+    }).catch(function () {
+      if (no === loadNo) message("※通信できませんでした。少し待ってから「更新」を押してください。");
+    }).then(function () { if (no === loadNo) $("reload").disabled = false; });
+  }
+
+  function send(action, doing, extra) {
+    var p = current;
+    busy = true; loadNo++;
+    mode("main"); showStatus(doing + "しています…");
+    $("back").disabled = $("reload").disabled = true;
+    var params = { action: action, slug: p.slug, rev: p.rev };
+    for (var k in extra || {}) params[k] = extra[k];
+    call(params).then(function (res) {
+      busy = false;
+      if (res.status) p.status = res.status;
+      if (!res.ok) {
+        showStatus("※" + res.error);
+        if (res.stale) { $("btn-approve").disabled = true; load(true, res.error); }
+        return;
+      }
+      if (action === "revise") delete drafts[p.slug];
+      renderList();
+      if (p !== current) return;
+      showStatus(res.note || "シートに反映しました");
+      $("btn-next").hidden = !nextWaiting();
+      mode("done");
+    }).catch(function () {
+      busy = false;
+      // 届いたかどうか分からないので、もう一度押す前に今の状態を見てもらう
+      if (p === current) showStatus("※通信が切れました。「更新」を押して、いまのステータスを確かめてください");
+    }).then(function () { $("back").disabled = $("reload").disabled = false; });
+  }
+
+  $("btn-approve").onclick = function () {
+    if (confirm(when(current) + " の投稿を承認しますか？\n予定の日時に自動で投稿されます。")) send("approve", "承認");
+  };
+  $("btn-hold").onclick = function () { send("hold", "保留に"); };
+  $("btn-revise").onclick = function () { mode("revise"); $("revise-text").focus(); };
+  $("btn-cancel").onclick = function () { mode("main"); };
+  $("revise-text").oninput = function () {
+    drafts[current.slug] = this.value;
+    $("revise-len").textContent = this.value.length + " / 1000";
+  };
+  $("btn-send").onclick = function () {
+    var t = $("revise-text").value.trim();
+    if (!t) return $("revise-text").focus();
+    if (confirm("この内容で修正を頼みますか？\n直し終わるまで、この投稿は「修正依頼」になります。")) send("revise", "修正を頼んで", { text: t });
+  };
+  $("btn-list").onclick = $("back").onclick = toList;
+  $("btn-next").onclick = function () {
+    var n = nextWaiting();
+    if (!n) return toList();
+    history.replaceState(null, "", pageUrl(n.slug)); route();
+  };
+  $("reload").onclick = function () { images = {}; load(); };
+  $("track").addEventListener("scroll", countSlides, { passive: true });
+  $("prev").onclick = function () { move(-1); };
+  $("next").onclick = function () { move(1); };
+  window.addEventListener("popstate", function () { if (!busy) route(); else history.pushState(null, "", pageUrl(current.slug)); });
+  // 別のアプリから戻ったら読み直す（確認の途中の画面は動かさない）
+  document.addEventListener("visibilitychange", function () { if (!document.hidden && key && !current) load(true); });
+
+  if (!key) {
+    $("reload").hidden = true;
+    message("この端末ではまだ使えません。シートのプレビューURL、または合言葉の付いた一覧のURLを、このブラウザで一度開いてください。");
+    return;
+  }
+  history.replaceState(null, "", pageUrl(slugInUrl()));
+  load();
+})();
+</script>
+</body>
+</html>
