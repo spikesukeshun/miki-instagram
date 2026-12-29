@@ -18,7 +18,7 @@ html { -webkit-text-size-adjust: 100%; }
 body { background: #fff; color: #262626; max-width: 480px; margin: 0 auto;
   font-family: -apple-system, 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', sans-serif; }
 button { font-family: inherit; cursor: pointer; }
-button:focus-visible, textarea:focus-visible { outline: 2px solid #C9607A; outline-offset: 2px; }
+button:focus-visible, textarea:focus-visible, input:focus-visible, summary:focus-visible { outline: 2px solid #C9607A; outline-offset: 2px; }
 .top { position: sticky; top: 0; z-index: 5; background: #fff; border-bottom: 1px solid #EFEFEF;
   padding: calc(8px + env(safe-area-inset-top)) 16px 8px; display: flex; align-items: center; gap: 10px; min-height: 57px; }
 .top h1 { font-size: 16px; line-height: 1.4; }
@@ -68,9 +68,34 @@ button:focus-visible, textarea:focus-visible { outline: 2px solid #C9607A; outli
 .approve, .send, .go { background: #B84A66; color: #fff; }
 .hold { background: #F3ECE6; color: #6B5360; }
 .buttons .revise { background: #fff; color: #8A4B5E; border-color: #E2C2CC; }
-textarea { width: 100%; min-height: 96px; resize: vertical; border: 1px solid #E2C2CC; border-radius: 12px; padding: 10px 12px;
-  font-size: 16px; font-family: inherit; color: #3D1F2D; }
-.len { font-size: 12px; color: #737373; text-align: right; margin-bottom: 6px; }
+#revise { padding: 12px 16px calc(210px + env(safe-area-inset-bottom)); }
+.rv-tabs { display: flex; background: #F3ECE6; border-radius: 12px; padding: 3px; }
+.rv-tabs button { flex: 1; border: none; background: none; border-radius: 10px; min-height: 42px; font-size: 14px; font-weight: bold; color: #6B5360; }
+.rv-tabs .on { background: #fff; color: #96304B; box-shadow: 0 1px 3px rgba(80,40,50,.18); }
+.rv-strip { display: flex; gap: 8px; overflow-x: auto; margin: 12px -16px 0; padding: 2px 16px 6px; scrollbar-width: none; }
+.rv-strip::-webkit-scrollbar { display: none; }
+.rv-strip button { position: relative; flex: none; width: 88px; height: 110px; border: 3px solid transparent; border-radius: 12px; padding: 0; background: #F5EFEC; overflow: hidden; }
+.rv-strip .on { border-color: #B84A66; }
+.rv-strip img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.rv-strip i { position: absolute; right: 4px; top: 4px; background: #B84A66; color: #fff; font-style: normal; font-size: 11px; border-radius: 999px; padding: 1px 7px; }
+.rv-head { font-size: 14px; margin: 20px 0 8px; }
+.rv-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.rv-chips button { border: 1.5px solid #E2D5D0; background: #fff; border-radius: 999px; min-height: 44px; padding: 0 15px; font-size: 14px; color: #4B3A42; }
+.rv-chips .on { background: #FBE3E9; border-color: #B84A66; color: #96304B; font-weight: bold; }
+.rv-chips .cut { text-decoration: line-through; background: #F3ECE6; color: #6B6266; }
+.rv-line { border-top: 1px solid #F1EAE6; padding: 4px 0; }
+.rv-line .rv-chips { padding: 2px 0 8px; }
+.rv-line.fixed { padding: 11px 4px; font-size: 14px; line-height: 1.6; color: #737373; white-space: pre-wrap; }
+.rv-line.fixed small { font-size: 12px; }
+.rv-text { display: block; width: 100%; text-align: left; border: none; background: none; color: inherit; padding: 9px 4px; font-size: 14px; line-height: 1.6; min-height: 44px; white-space: pre-wrap; }
+.rv-line.del .rv-text { text-decoration: line-through; color: #737373; }
+.rv-line.chg .rv-text { color: #737373; }
+.rv-new { color: #96304B; font-weight: bold; font-size: 14px; line-height: 1.6; padding: 0 4px 8px; white-space: pre-wrap; }
+.rv-input { display: block; width: 100%; font-family: inherit; font-size: 16px; line-height: 1.5; color: #3D1F2D; border: 1px solid #E2C2CC; border-radius: 12px; padding: 10px 12px; margin: 8px 0; resize: vertical; }
+.rv-note { font-size: 13px; line-height: 1.6; color: #6B5360; background: #F8F3F0; border-radius: 12px; padding: 10px 12px; margin-top: 12px; }
+.rv-more { margin-top: 16px; }
+.rv-more summary { font-size: 14px; font-weight: bold; color: #6B5360; line-height: 40px; cursor: pointer; }
+.sum { font-size: 13px; line-height: 1.6; color: #4B3A42; max-height: 88px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; margin-bottom: 8px; }
 </style>
 </head>
 <body>
@@ -90,6 +115,7 @@ textarea { width: 100%; min-height: 96px; resize: vertical; border: 1px solid #E
   </div>
   <div class="body"><div class="caption" id="caption"></div><div class="tags" id="tags"></div></div>
 </main>
+<main id="revise" hidden></main>
 <div class="bar" id="bar" hidden>
   <div class="inner">
     <div class="status" id="status" role="status"></div>
@@ -103,15 +129,15 @@ textarea { width: 100%; min-height: 96px; resize: vertical; border: 1px solid #E
       <button class="go" id="btn-next">次の確認待ちへ</button>
     </div>
     <div id="revise-box" hidden>
-      <textarea id="revise-text" maxlength="1000" aria-label="直してほしいこと" placeholder="直してほしいことを書いてください（例：2枚目のタイトルを「〜」に変えて）"></textarea>
-      <div class="len" id="revise-len">0 / 1000</div>
+      <div class="sum" id="revise-sum"></div>
       <div class="buttons">
         <button class="hold" id="btn-cancel">やめる</button>
-        <button class="send" id="btn-send">送る</button>
+        <button class="send" id="btn-send">この内容で頼む</button>
       </div>
     </div>
   </div>
 </div>
+<script src="revise.js?v=1"></script>
 <script>
 (function () {
   "use strict";
@@ -259,6 +285,9 @@ textarea { width: 100%; min-height: 96px; resize: vertical; border: 1px solid #E
     $("main-buttons").hidden = name !== "main";
     $("revise-box").hidden = name !== "revise";
     $("done-buttons").hidden = name !== "done";
+    $("status").hidden = $("detail").hidden = name === "revise";
+    $("revise").hidden = name !== "revise";
+    $("reload").hidden = name === "revise";   // 選んでいる途中で中身が入れ替わらないように
   }
   function nextWaiting() {
     return posts.filter(function (p) { return isWaiting(p) && p !== current; })
@@ -276,8 +305,6 @@ textarea { width: 100%; min-height: 96px; resize: vertical; border: 1px solid #E
     $("track").scrollLeft = 0;
     $("carousel").hidden = !p.files.length;
     $("count").textContent = "";
-    $("revise-text").value = drafts[p.slug] || "";
-    $("revise-len").textContent = $("revise-text").value.length + " / 1000";
     mode("main");
     showStatus();
     loadImages(p).then(function (r) {
@@ -321,6 +348,8 @@ textarea { width: 100%; min-height: 96px; resize: vertical; border: 1px solid #E
     current = posts.filter(function (p) { return p.slug === slug; })[0] || null;
     $("list").hidden = !!current;
     $("detail").hidden = $("bar").hidden = $("back").hidden = !current;
+    $("revise").hidden = true;
+    $("reload").hidden = false;
     if (current) { renderDetail(); window.scrollTo(0, 0); }
     else { $("title").textContent = "投稿の一覧"; renderList(); }
   }
@@ -365,7 +394,7 @@ textarea { width: 100%; min-height: 96px; resize: vertical; border: 1px solid #E
         if (res.stale) { $("btn-approve").disabled = true; load(true, res.error); }
         return;
       }
-      if (action === "revise") delete drafts[p.slug];
+      if (action === "revise") delete drafts[p.rev];
       renderList();
       if (p !== current) return;
       showStatus(res.note || "シートに反映しました");
@@ -382,16 +411,53 @@ textarea { width: 100%; min-height: 96px; resize: vertical; border: 1px solid #E
     if (confirm(when(current) + " の投稿を承認しますか？\n予定の日時に自動で投稿されます。")) send("approve", "承認");
   };
   $("btn-hold").onclick = function () { send("hold", "保留に"); };
-  $("btn-revise").onclick = function () { mode("revise"); $("revise-text").focus(); };
-  $("btn-cancel").onclick = function () { mode("main"); };
-  $("revise-text").oninput = function () {
-    drafts[current.slug] = this.value;
-    $("revise-len").textContent = this.value.length + " / 1000";
+  // 画像の文は、main の content_*.json（自動の修正が直す元のファイル）から読む。
+  // シートのキャプションと合わないときは、直したばかりで古いか別物なので使わない
+  function loadSlides(p) {
+    return fetch("https://api.github.com/repos/spikesukeshun/miki-instagram/contents/content_" + p.slug + ".json?ref=main",
+      { headers: { Accept: "application/vnd.github.raw+json" } })
+      .then(function (r) { if (!r.ok) throw 0; return r.json(); })
+      .then(function (c) {
+        if (!Array.isArray(c.slides) || !Revise.same(c.caption || "", p.caption)) throw 0;
+        return c.slides.map(Revise.slideTexts);
+      });
+  }
+  function suggestTags(p) {
+    var own = Revise.tagList(p.hashtags), n = {};
+    posts.forEach(function (x) { if (x !== p) Revise.tagList(x.hashtags).forEach(function (t) { n[t] = (n[t] || 0) + 1; }); });
+    return Revise.BASE_TAGS.concat(Object.keys(n).sort(function (a, b) { return n[b] - n[a]; }))
+      .filter(function (t, i, all) { return own.indexOf(t) < 0 && all.indexOf(t) === i; }).slice(0, 16);
+  }
+  var asking = null;   // 選んでいる途中の依頼 { p, post, draft }
+  function showRequest() {
+    var text = Revise.compose(asking.post, asking.draft), over = text.length - Revise.MAX;
+    $("revise-sum").textContent = over > 0 ? "依頼が長すぎます（" + over + "文字分）。何回かに分けて頼んでください。" : text || "直したい所をタップで選んでください";
+    $("btn-send").disabled = !text || over > 0;
+  }
+  $("btn-revise").onclick = function () {
+    var p = current, draft = drafts[p.rev] || (drafts[p.rev] = Revise.newDraft());
+    // 文を選び始めた下書きは、選んだときの文をそのまま使う。まだなら毎回読み直す
+    function picked() { return Object.keys(draft.slides).some(function (k) { return Object.keys(draft.slides[k].edits).length; }); }
+    var texts = picked() ? draft.texts : null;
+    var mine = asking = { p: p, draft: draft, post: { images: [], slides: texts, loading: !texts,
+      caption: Revise.captionLines(p.caption), tags: Revise.tagList(p.hashtags), suggest: suggestTags(p) } };
+    mode("revise");
+    var view = Revise.mount($("revise"), mine.post, draft, showRequest);
+    window.scrollTo(0, 0);
+    function redraw() { if (asking === mine && !$("revise").hidden) view.draw(); }
+    loadImages(p).then(function (r) { mine.post.images = r.urls; redraw(); });
+    if (!texts) loadSlides(p).then(function (s) {
+      if (asking === mine) mine.post.slides = draft.texts = s;   // 開き直したあとに届いた古い結果は使わない
+    }, function () {})
+      .then(function () { mine.post.loading = false; redraw(); });
   };
+  $("btn-cancel").onclick = function () { mode("main"); window.scrollTo(0, 0); };
   $("btn-send").onclick = function () {
-    var t = $("revise-text").value.trim();
-    if (!t) return $("revise-text").focus();
-    if (confirm("この内容で修正を頼みますか？\n直し終わるまで、この投稿は「修正依頼」になります。")) send("revise", "修正を頼んで", { text: t });
+    var text = Revise.compose(asking.post, asking.draft);
+    if (text && confirm("この内容で修正を頼みますか？\n直し終わるまで、この投稿は「修正依頼」になります。")) {
+      window.scrollTo(0, 0);
+      send("revise", "修正を頼んで", { text: text });
+    }
   };
   $("btn-list").onclick = $("back").onclick = toList;
   $("btn-next").onclick = function () {
