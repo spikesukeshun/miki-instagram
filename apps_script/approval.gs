@@ -11,10 +11,16 @@
  *   - 変えてよい値は「承認済み」「保留」「修正依頼」の3つだけ
  *   - 「修正依頼」のときは、指示の文を「修正依頼」タブに残し、GitHub Actions（revise.yml）に合図を送る。
  *     合図に使う鍵はスクリプト プロパティ GITHUB_DISPATCH_TOKEN（Actions を動かす権限だけの鍵）
+ *   - 一覧ページ（docs/posts/）には action=list で投稿の中身を返す。読むだけで、合言葉が要るのは同じ。
+ *     H列の合言葉（# 以降）は外して返す
  */
 
 var SHEET_NAME = 'シート1';
 var COL_DATETIME = 1;   // A
+var COL_MENU = 2;       // B
+var COL_FILES = 3;      // C
+var COL_CAPTION = 4;    // D
+var COL_HASHTAGS = 5;   // E
 var COL_STATUS = 7;     // G
 var COL_PREVIEW = 8;    // H
 var ACTIONS = { approve: '承認済み', hold: '保留', revise: '修正依頼' };
@@ -22,11 +28,13 @@ var REVISE_TAB = '修正依頼';  // 列: A=受付日時 B=投稿日時 C=指示
 var REVISE_MAX = 1000;
 var REPO = 'spikesukeshun/miki-instagram';
 var WORKFLOW = 'revise.yml';
+var LIST_PAST_DAYS = 14;  // 予定を過ぎても投稿されていない行を、一覧に何日分まで出すか
 var CHANGEABLE = ['確認待ち', '承認済み', '保留', '修正依頼', '修正済み（確認待ち）'];
 
 // 合言葉が URL に残らないよう、読むときも書くときも POST で受ける（action が無ければ読むだけ）
 function doPost(e) {
   var p = (e && e.parameter) || {};
+  if (p.action === 'list') return respond_(list_(p));
   var res = handle_(e, !!p.action);
   if (res.dispatchRow) {
     // GitHub への合図はロックを外してから送る（通信待ちで他のボタンを待たせない）
@@ -41,10 +49,55 @@ function doPost(e) {
   return respond_(res);
 }
 
+function keyOk_(p) {
+  var key = PropertiesService.getScriptProperties().getProperty('APPROVAL_KEY');
+  return !!key && p.key === key;
+}
+
+// 一覧ページ用。これからの投稿と、予定を過ぎたのに投稿されていない投稿を日時順に返す
+function list_(p) {
+  if (!keyOk_(p)) return { ok: false, error: '合言葉が違います' };
+  var sheet = SpreadsheetApp.getActive().getSheetByName(SHEET_NAME);
+  var last = sheet.getLastRow();
+  var values = last < 2 ? [] : sheet.getRange(2, 1, last - 1, COL_PREVIEW).getDisplayValues();
+  var now = new Date();
+  var oldest = new Date(now.getTime() - LIST_PAST_DAYS * 24 * 60 * 60 * 1000);
+  var posts = [];
+  for (var i = 0; i < values.length; i++) {
+    var v = values[i];
+    var dt = String(v[COL_DATETIME - 1]).trim();
+    var status = String(v[COL_STATUS - 1]).trim();
+    if (!/^\d{4}\/\d{2}\/\d{2} \d{2}:\d{2}$/.test(dt) || status === '投稿済み') continue;
+    var when = parseDate_(dt);
+    if (when < oldest) continue;
+    posts.push({
+      slug: dt.replace(/\//g, '-').replace(' ', '-').replace(':', ''),
+      datetime: dt,
+      past: when <= now,
+      menu: String(v[COL_MENU - 1]).trim(),
+      files: String(v[COL_FILES - 1]).split(',').map(function (f) { return f.trim(); }).filter(String),
+      caption: String(v[COL_CAPTION - 1]),
+      hashtags: String(v[COL_HASHTAGS - 1]),
+      status: status,
+      preview: String(v[COL_PREVIEW - 1]).trim().split('#')[0],  // # 以降の合言葉は返さない
+      rev: rev_(v)
+    });
+  }
+  posts.sort(function (a, b) { return a.datetime < b.datetime ? -1 : a.datetime > b.datetime ? 1 : 0; });
+  return { ok: true, posts: posts };
+}
+
+// 投稿の中身（画像・本文・ハッシュタグ・プレビュー）の印。中身が変わると変わる。
+// 一覧ページを開いたあとに中身が直されたとき、見ていない内容を承認しないために使う
+function rev_(v) {
+  var src = [v[COL_FILES - 1], v[COL_CAPTION - 1], v[COL_HASHTAGS - 1], v[COL_PREVIEW - 1]].join('\n');
+  return Utilities.base64EncodeWebSafe(
+    Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, src, Utilities.Charset.UTF_8));
+}
+
 function handle_(e, write) {
   var p = (e && e.parameter) || {};
-  var key = PropertiesService.getScriptProperties().getProperty('APPROVAL_KEY');
-  if (!key || p.key !== key) return { ok: false, error: '合言葉が違います' };
+  if (!keyOk_(p)) return { ok: false, error: '合言葉が違います' };
   var slug = String(p.slug || '');
   if (!/^\d{4}-\d{2}-\d{2}-\d{4}$/.test(slug)) return { ok: false, error: '投稿が分かりません' };
 
@@ -82,6 +135,9 @@ function handle_(e, write) {
       if (p.action === 'approve' && status === '修正依頼') {
         // 直している途中に承認すると、直す前の内容が投稿されうる
         return { ok: false, error: '修正の途中なので、直し終わってから承認してください', status: status };
+      }
+      if (p.action === 'approve' && p.rev && p.rev !== rev_(values[i])) {
+        return { ok: false, stale: true, error: '開いたあとに内容が変わっています。新しい内容を確認してください', status: status };
       }
       if (p.action === 'revise') {
         var text = String(p.text || '').trim();
