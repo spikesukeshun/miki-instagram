@@ -25,10 +25,10 @@ def row(days, status):
 
 @unittest.skipUnless(shutil.which("node"), "node が無い")
 class ApprovalListTest(unittest.TestCase):
-    def run_gs(self, rows, calls):
+    def run_gs(self, rows, calls, **extra):
         env = dict(os.environ, TZ="Asia/Tokyo")
         out = subprocess.run(["node", os.path.join(HERE, "approval_gs_harness.js")], text=True, env=env,
-                             input=json.dumps({"key": KEY, "rows": rows, "calls": calls}),
+                             input=json.dumps({"key": KEY, "rows": rows, "calls": calls, **extra}),
                              capture_output=True, check=True)
         return json.loads(out.stdout)
 
@@ -71,6 +71,11 @@ class ApprovalListTest(unittest.TestCase):
         self.assertEqual(out["revise"][0][2], "直して")
         out = self.run_gs([row(-3, "確認待ち")], [{"key": KEY, "slug": at(-3)[1], "action": "approve"}])
         self.assertFalse(out["results"][0]["ok"])
+
+    def test_busy_lock_returns_message(self):
+        out = self.run_gs([row(3, "確認待ち")], [{"key": KEY, "slug": at(3)[1], "action": "approve"}], locked=True)
+        self.assertIn("混み合って", out["results"][0]["error"])
+        self.assertEqual(out["rows"][0][6], "確認待ち")
 
 
 class PostsPageTest(unittest.TestCase):

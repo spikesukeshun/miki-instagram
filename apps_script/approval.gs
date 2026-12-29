@@ -102,7 +102,7 @@ function handle_(e, write) {
   if (!/^\d{4}-\d{2}-\d{2}-\d{4}$/.test(slug)) return { ok: false, error: '投稿が分かりません' };
 
   var lock = LockService.getScriptLock();
-  lock.waitLock(10000);
+  if (!lock.tryLock(10000)) return { ok: false, error: '混み合っています。少し待ってからもう一度押してください' };
   try {
     var sheet = SpreadsheetApp.getActive().getSheetByName(SHEET_NAME);
     var last = sheet.getLastRow();

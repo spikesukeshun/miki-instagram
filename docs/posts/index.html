@@ -42,6 +42,7 @@ button:focus-visible, textarea:focus-visible { outline: 2px solid #C9607A; outli
 .tag.wait { background: #FBE3E9; color: #96304B; }
 .tag.ok { background: #E4F1E6; color: #2D6638; }
 .tag.bad { background: #FCE4DC; color: #96361B; }
+.home { display: block; margin: 24px auto 0; }
 #detail { padding-bottom: calc(170px + env(safe-area-inset-bottom)); }
 .carousel { position: relative; background: #FAFAFA; }
 .track { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; }
@@ -125,11 +126,16 @@ textarea { width: 100%; min-height: 96px; resize: vertical; border: 1px solid #E
 
   var m = location.hash.match(/k=([^&]+)/), key = "";
   try { key = m ? decodeURIComponent(m[1]) : ""; } catch (e) {}
-  try { if (key) localStorage.setItem(STORE, key); else key = localStorage.getItem(STORE) || ""; } catch (e) {}
+  var saved = false;
+  try {
+    if (key) localStorage.setItem(STORE, key); else key = localStorage.getItem(STORE) || "";
+    saved = !!key && localStorage.getItem(STORE) === key;
+  } catch (e) {}
 
-  // ホーム画面に追加したとき、別の保存場所で開いても使えるよう、合言葉は URL の # 以降に残す（サーバーには送られない）
-  function pageUrl(slug) {
-    return location.pathname + (slug ? "?p=" + slug : "") + (key ? "#k=" + encodeURIComponent(key) : "");
+  // 合言葉は端末に覚えたら URL から消す（画面共有や履歴から漏れないように）。覚えられない端末でだけ URL に残す。
+  // ホーム画面のアイコンは Safari と保存場所が別なので、追加するときだけ withKey で URL に付ける
+  function pageUrl(slug, withKey) {
+    return location.pathname + (slug ? "?p=" + slug : "") + (withKey || !saved ? "#k=" + encodeURIComponent(key) : "");
   }
   function slugInUrl() { return new URLSearchParams(location.search).get("p") || ""; }
 
@@ -206,6 +212,14 @@ textarea { width: 100%; min-height: 96px; resize: vertical; border: 1px solid #E
     var n = posts.filter(isWaiting).length;
     if (!current) $("sub").textContent = n ? "確認待ちが" + n + "件あります" : "確認待ちはありません";
     if (!posts.length) box.appendChild(el("div", "message", "これからの投稿はまだありません。"));
+    if (saved && !navigator.standalone) {
+      var home = el("button", "plain home", "ホーム画面に追加する");
+      home.onclick = function () {
+        history.replaceState(null, "", pageUrl("", true));
+        home.replaceWith(el("div", "message", "このまま、ブラウザの共有ボタンから「ホーム画面に追加」を選んでください。いまのURLには合言葉が入っているので、URLを人に送らないでください。"));
+      };
+      box.appendChild(home);
+    }
   }
   function row(p) {
     var b = el("button", "row");

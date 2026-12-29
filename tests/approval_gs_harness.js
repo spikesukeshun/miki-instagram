@@ -15,7 +15,7 @@ const tab = { appendRow: r => revise.push(r), getLastRow: () => revise.length + 
   getRange: () => ({ setValues: () => {} }) };
 const ctx = {
   PropertiesService: { getScriptProperties: () => ({ getProperty: k => (k === 'APPROVAL_KEY' ? input.key : 'x') }) },
-  LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
+  LockService: { getScriptLock: () => ({ tryLock: () => !input.locked, releaseLock() {} }) },
   SpreadsheetApp: { getActive: () => ({ getSheetByName: n => (n === 'シート1' ? sheet : tab) }) },
   UrlFetchApp: { fetch: () => ({ getResponseCode: () => 204 }) },
   Utilities: { formatDate: () => 'now', DigestAlgorithm: { MD5: 1 }, Charset: { UTF_8: 1 },
