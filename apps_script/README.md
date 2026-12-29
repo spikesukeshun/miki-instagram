@@ -7,6 +7,7 @@
 同時に GitHub Actions（`.github/workflows/revise.yml`）が動き、Claude Code がいつもの修正の手順
 （content.json → create_post.py → 目視 → review_post.py --revision）で直す。
 終わると「修正済み（確認待ち）」にして、LINE で2人（しゅんすけさん・MIKIさん）に知らせる。
+LINE のリンクは、一覧ページのその投稿の画面を開く（`revise_job.py` の `list_url`）。
 指示があいまいなときは直さずに、LINE で確認を返す（`revise_job.py ask`）。
 
 - 書き換えるのは G列だけ（A〜H の決まりは変わらない）
