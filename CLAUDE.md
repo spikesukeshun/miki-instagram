@@ -48,6 +48,7 @@ Python 3.11+ / Meta Graph API / Google Sheets（gspread）/ Google Drive（背�
 | `token_reminder.py` | 「修正を頼む」の鍵の期限が近いと LINE で知らせる（`token_reminder.yml` から毎週）|
 | `apps_script/` | プレビューの「承認する」「保留にする」ボタンの受け口（Apps Script・設定手順は README）|
 | `docs/posts/index.html` | 投稿の一覧ページ。一覧から承認・保留・修正依頼（説明は `apps_script/README.md`）|
+| `materials.py` | 素材の台帳（シートの隠しタブ「素材」）を作る。一覧ページの「素材」タブと使用NGの元（説明は `apps_script/README.md`）|
 | `preview_drive_videos.py` | Drive「動画」のコマをシート化して目視確認（案B・flipbook の題材選び）|
 | `video_frames.py` | 動画から等間隔のコマを切り出す（ffmpeg）|
 

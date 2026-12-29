@@ -95,6 +95,40 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, summary:focus
 .rv-note { font-size: 13px; line-height: 1.6; color: #6B5360; background: #F8F3F0; border-radius: 12px; padding: 10px 12px; margin-top: 12px; }
 .rv-more { margin-top: 16px; }
 .rv-more summary { font-size: 14px; font-weight: bold; color: #6B5360; line-height: 40px; cursor: pointer; }
+.rv-picked { display: flex; gap: 10px; align-items: center; margin-top: 10px; font-size: 13px; overflow-wrap: anywhere; }
+.rv-picked img { width: 56px; height: 56px; object-fit: cover; border-radius: 8px; flex: none; }
+.rv-picked span { flex: 1; min-width: 0; }
+.views { display: flex; border-bottom: 1px solid #EFEFEF; }
+.views button { flex: 1; background: none; border: none; border-bottom: 2px solid transparent; font-size: 15px; font-weight: bold; color: #737373; min-height: 46px; }
+.views .on { color: #A8405B; border-color: #B84A66; }
+.mt-top { padding: 4px 16px 0; }
+.mt-chips { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: 0 -16px 8px; padding: 2px 16px; }
+.mt-chips::-webkit-scrollbar { display: none; }
+.mt-chips button { flex: none; border: 1px solid #E2D5D0; background: #fff; border-radius: 999px; font-size: 13px; padding: 0 13px; min-height: 38px; color: #6B5360; }
+.mt-chips .on { background: #FBE3E9; border-color: #E7B3C1; color: #96304B; font-weight: bold; }
+.mt-num { font-size: 13px; line-height: 1.6; color: #737373; padding: 4px 16px 8px; }
+.mt-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; }
+.mt-cell { position: relative; aspect-ratio: 1; min-width: 0; border: none; background: #F5EFEC; padding: 0; overflow: hidden; }
+.mt-cell img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.mt-cell.ng img { opacity: .3; }
+.mt-none { font-size: 11px; color: #737373; }
+.mt-badge { position: absolute; left: 5px; bottom: 5px; font-size: 11px; border-radius: 999px; padding: 2px 7px; background: rgba(0,0,0,.66); color: #fff; }
+.mt-badge.bad { background: #96361B; }
+.mt-badge.len { left: auto; right: 5px; bottom: auto; top: 5px; }
+.mt-more { display: block; margin: 18px auto calc(28px + env(safe-area-inset-bottom)); border: none; background: #F3ECE6; color: #6B5360; font-size: 14px; font-weight: bold; border-radius: 999px; padding: 0 24px; min-height: 46px; }
+.mt-dialog { border: none; margin: auto auto 0; width: 100%; max-width: 480px; max-height: 92vh; border-radius: 18px 18px 0 0; overflow: auto; color: inherit; padding: 0; }
+.mt-dialog.full { height: 92vh; }
+.mt-dialog::backdrop { background: rgba(40,20,28,.5); }
+.mt-dhead { position: sticky; top: 0; z-index: 2; background: #fff; display: flex; align-items: center; gap: 8px; padding: 8px 16px; }
+.mt-dhead h2 { font-size: 15px; line-height: 1.4; flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.mt-big { display: block; width: 100%; max-height: 46vh; object-fit: contain; background: #F5EFEC; }
+.mt-dbody { padding: 12px 16px calc(18px + env(safe-area-inset-bottom)); }
+.mt-dbody .mt-num { padding: 0; }
+.mt-dbody h3 { font-size: 14px; margin: 10px 0 4px; }
+.mt-dbody li { list-style: none; border-top: 1px solid #F1EAE6; padding: 8px 0; font-size: 14px; }
+.mt-dbody .buttons { margin-top: 14px; }
+.mt-dbody .row { padding: 8px 0; }
+.mt-dbody .rv-strip { flex-wrap: wrap; overflow: visible; }
 .sum { font-size: 13px; line-height: 1.6; color: #4B3A42; max-height: 88px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; margin-bottom: 8px; }
 </style>
 </head>
@@ -104,8 +138,10 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, summary:focus
   <div class="grow"><h1 id="title">投稿の一覧</h1><div class="sub" id="sub"></div></div>
   <button class="plain" id="reload">更新</button>
 </div>
+<div class="views" id="views"><button id="view-posts" class="on">投稿</button><button id="view-materials">素材</button></div>
 <div class="message" id="message" role="status" hidden></div>
 <main id="list"></main>
+<main id="materials" hidden></main>
 <main id="detail" hidden>
   <div class="carousel" id="carousel">
     <div class="track" id="track"></div>
@@ -137,7 +173,8 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, summary:focus
     </div>
   </div>
 </div>
-<script src="revise.js?v=1"></script>
+<script src="revise.js?v=2"></script>
+<script src="materials.js?v=1"></script>
 <script>
 (function () {
   "use strict";
@@ -148,7 +185,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, summary:focus
   var WAITING = ["確認待ち", "修正済み（確認待ち）"];
   var CHANGEABLE = ["確認待ち", "承認済み", "保留", "修正依頼", "修正済み（確認待ち）"];
   var $ = function (id) { return document.getElementById(id); };
-  var posts = [], current = null, busy = false, loadNo = 0, images = {}, drafts = {};
+  var posts = [], current = null, busy = false, loadNo = 0, images = {}, drafts = {}, view = "posts", shelf = null;
 
   var m = location.hash.match(/k=([^&]+)/), key = "";
   try { key = m ? decodeURIComponent(m[1]) : ""; } catch (e) {}
@@ -346,7 +383,14 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, summary:focus
   function route() {
     var slug = slugInUrl();
     current = posts.filter(function (p) { return p.slug === slug; })[0] || null;
-    $("list").hidden = !!current;
+    var shelfOn = !current && view === "materials";
+    $("list").hidden = !!current || shelfOn;
+    $("materials").hidden = !shelfOn;
+    $("views").hidden = !!current;
+    $("view-posts").className = shelfOn ? "" : "on";
+    $("view-materials").className = shelfOn ? "on" : "";
+    if (shelfOn && shelf) shelf.show();   // 写真を選ぶ画面を開いた間に止まった読み込みを続ける
+    else if (shelfOn) shelf = Materials.mount($("materials"), materials, { use: useMaterial });
     $("detail").hidden = $("bar").hidden = $("back").hidden = !current;
     $("revise").hidden = true;
     $("reload").hidden = false;
@@ -434,12 +478,62 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, summary:focus
     $("revise-sum").textContent = over > 0 ? "依頼が長すぎます（" + over + "文字分）。何回かに分けて頼んでください。" : text || "直したい所をタップで選んでください";
     $("btn-send").disabled = !text || over > 0;
   }
-  $("btn-revise").onclick = function () {
+  // ---- 素材 ----
+  var materials = Materials.store(call);
+  function dialog(title) {
+    var d = el("dialog", "mt-dialog full"), h = d.appendChild(el("div", "mt-dhead"));
+    h.appendChild(el("h2", "", title));
+    var x = h.appendChild(el("button", "plain", "閉じる"));
+    x.onclick = function () { d.close(); };
+    d.onclose = function () { d.remove(); };
+    document.body.appendChild(d);
+    return d;
+  }
+  function picked(m) { return { name: m.name, folder: Materials.FOLDERS[m.folder] || m.folder, src: m.src }; }
+  function pickMaterial(done) {
+    var d = dialog("差し替える写真をタップ");
+    Materials.mount(d.appendChild(el("div")), materials, { pick: function (m) { d.close(); done(picked(m)); } });
+    d.showModal();
+  }
+  // 素材の「投稿に使う」：投稿 → 何枚目か、の順に選んで、修正を頼む画面を開く
+  function useMaterial(m, d, body) {
+    var can = posts.filter(function (p) { return !p.past && CHANGEABLE.indexOf(p.status) >= 0 && !p.files.some(isVideo); });
+    body.textContent = "";
+    body.appendChild(el("h3", "", can.length ? "どの投稿に使いますか？" : "差し替えられる投稿がありません"));
+    can.forEach(function (p) {
+      var b = row(p);
+      b.onclick = function () {
+        body.textContent = "";
+        body.appendChild(el("h3", "", when(p) + "：何枚目と差し替えますか？"));
+        var strip = body.appendChild(el("div", "rv-strip"));
+        loadImages(p).then(function (r) {
+          r.urls.forEach(function (u, k) {
+            var c = strip.appendChild(el("button")), i = c.appendChild(el("img"));
+            i.src = u; i.alt = (k + 1) + "枚目";
+            c.onclick = function () {
+              d.close();
+              var draft = drafts[p.rev] || (drafts[p.rev] = Revise.newDraft());
+              var s = draft.slides[k] || (draft.slides[k] = Revise.newSlide());
+              s.photo = "mat"; s.mat = picked(m);
+              history.pushState(null, "", pageUrl(p.slug)); route();
+              openRevise(k);
+            };
+          });
+        });
+      };
+      body.appendChild(b);
+    });
+  }
+  $("view-posts").onclick = function () { view = "posts"; route(); };
+  $("view-materials").onclick = function () { view = "materials"; route(); };
+
+  $("btn-revise").onclick = function () { openRevise(0); };
+  function openRevise(start) {
     var p = current, draft = drafts[p.rev] || (drafts[p.rev] = Revise.newDraft());
     // 文を選び始めた下書きは、選んだときの文をそのまま使う。まだなら毎回読み直す
-    function picked() { return Object.keys(draft.slides).some(function (k) { return Object.keys(draft.slides[k].edits).length; }); }
-    var texts = picked() ? draft.texts : null;
-    var mine = asking = { p: p, draft: draft, post: { images: [], slides: texts, loading: !texts,
+    function editing() { return Object.keys(draft.slides).some(function (k) { return Object.keys(draft.slides[k].edits).length; }); }
+    var texts = editing() ? draft.texts : null;
+    var mine = asking = { p: p, draft: draft, post: { images: [], slides: texts, loading: !texts, start: start, pick: pickMaterial,
       caption: Revise.captionLines(p.caption), tags: Revise.tagList(p.hashtags), suggest: suggestTags(p) } };
     mode("revise");
     var view = Revise.mount($("revise"), mine.post, draft, showRequest);
@@ -450,7 +544,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, summary:focus
       if (asking === mine) mine.post.slides = draft.texts = s;   // 開き直したあとに届いた古い結果は使わない
     }, function () {})
       .then(function () { mine.post.loading = false; redraw(); });
-  };
+  }
   $("btn-cancel").onclick = function () { mode("main"); window.scrollTo(0, 0); };
   $("btn-send").onclick = function () {
     var text = Revise.compose(asking.post, asking.draft);
@@ -465,7 +559,10 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, summary:focus
     if (!n) return toList();
     history.replaceState(null, "", pageUrl(n.slug)); route();
   };
-  $("reload").onclick = function () { images = {}; load(); };
+  $("reload").onclick = function () {
+    if (shelf && !current && view === "materials") return shelf.reload();
+    images = {}; load();
+  };
   $("track").addEventListener("scroll", countSlides, { passive: true });
   $("prev").onclick = function () { move(-1); };
   $("next").onclick = function () { move(1); };

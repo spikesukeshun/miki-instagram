@@ -13,6 +13,7 @@
  *     合図に使う鍵はスクリプト プロパティ GITHUB_DISPATCH_TOKEN（Actions を動かす権限だけの鍵）
  *   - 一覧ページ（docs/posts/）には action=list で投稿の中身を返す。読むだけで、合言葉が要るのは同じ。
  *     H列の合言葉（# 以降）は外して返す
+ *   - 「素材」タブには materials（一覧）・thumbs（縮小画像）・material_ng（使用NGの印）で応える。書くのは G列だけ
  */
 
 var SHEET_NAME = 'シート1';
@@ -28,6 +29,9 @@ var REVISE_TAB = '修正依頼';  // 列: A=受付日時 B=投稿日時 C=指示
 var REVISE_MAX = 1000;
 var REPO = 'spikesukeshun/miki-instagram';
 var WORKFLOW = 'revise.yml';
+var MATERIAL_TAB = '素材';  // materials.py が作る台帳。A=ID B=名前 C=フォルダ D=追加日 E=長さ F=使った投稿 G=使用NG H=縮小画像
+var MATERIAL_NG = 7, MATERIAL_THUMB = 8;
+var THUMBS_MAX = 40;
 var LIST_PAST_DAYS = 14;  // 予定を過ぎても投稿されていない行を、一覧に何日分まで出すか
 var CHANGEABLE = ['確認待ち', '承認済み', '保留', '修正依頼', '修正済み（確認待ち）'];
 
@@ -35,6 +39,9 @@ var CHANGEABLE = ['確認待ち', '承認済み', '保留', '修正依頼', '修
 function doPost(e) {
   var p = (e && e.parameter) || {};
   if (p.action === 'list') return respond_(list_(p));
+  if (p.action === 'materials') return respond_(materials_(p));
+  if (p.action === 'thumbs') return respond_(thumbs_(p));
+  if (p.action === 'material_ng') return respond_(materialNg_(p));
   var res = handle_(e, !!p.action);
   if (res.dispatchRow) {
     // GitHub への合図はロックを外してから送る（通信待ちで他のボタンを待たせない）
@@ -85,6 +92,66 @@ function list_(p) {
   }
   posts.sort(function (a, b) { return a.datetime < b.datetime ? -1 : a.datetime > b.datetime ? 1 : 0; });
   return { ok: true, posts: posts };
+}
+
+// ---- 素材（一覧ページの「素材」タブ）----
+
+function materialTab_() {
+  var tab = SpreadsheetApp.getActive().getSheetByName(MATERIAL_TAB);
+  return tab && tab.getLastRow() >= 2 ? tab : null;
+}
+
+function materials_(p) {
+  if (!keyOk_(p)) return { ok: false, error: '合言葉が違います' };
+  var tab = materialTab_();
+  if (!tab) return { ok: false, error: '素材の台帳がまだありません' };
+  var items = tab.getRange(2, 1, tab.getLastRow() - 1, MATERIAL_NG).getDisplayValues().filter(function (v) { return v[0]; })
+    .map(function (v) {
+      var uses = {};
+      try { uses = JSON.parse(v[5] || '{}'); } catch (err) {}
+      return { id: v[0], name: v[1], folder: v[2], added: v[3], length: v[4], ng: v[6] === 'NG',
+               uses: Object.keys(uses).sort().reverse().map(function (k) { return [k, uses[k]]; }) };
+    });
+  return { ok: true, items: items };
+}
+
+// 縮小画像を、頼まれた分だけ返す。続いた行はまとめて読む
+function thumbs_(p) {
+  if (!keyOk_(p)) return { ok: false, error: '合言葉が違います' };
+  var ids = String(p.ids || '').split(',').filter(String);
+  if (!ids.length || ids.length > THUMBS_MAX) return { ok: false, error: '画像の数が正しくありません' };
+  var tab = materialTab_();
+  if (!tab) return { ok: false, error: '素材の台帳がまだありません' };
+  var all = tab.getRange(2, 1, tab.getLastRow() - 1, 1).getDisplayValues().map(function (v) { return v[0]; });
+  var rows = ids.map(function (id) { return all.indexOf(id); }).filter(function (i) { return i >= 0; })
+    .sort(function (a, b) { return a - b; });
+  var thumbs = {};
+  for (var i = 0; i < rows.length;) {
+    var n = 1;
+    while (i + n < rows.length && rows[i + n] === rows[i] + n) n++;
+    // ID と画像を一緒に読む。読む間に行がずれても、別の写真と取り違えない
+    var got = tab.getRange(rows[i] + 2, 1, n, MATERIAL_THUMB).getDisplayValues();
+    got.forEach(function (v) { if (ids.indexOf(v[0]) >= 0) thumbs[v[0]] = v[MATERIAL_THUMB - 1]; });
+    i += n;
+  }
+  return { ok: true, thumbs: thumbs };
+}
+
+function materialNg_(p) {
+  if (!keyOk_(p)) return { ok: false, error: '合言葉が違います' };
+  if (p.ng !== '1' && p.ng !== '0') return { ok: false, error: '使用NGの指定が正しくありません' };
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(10000)) return { ok: false, error: '混み合っています。少し待ってからもう一度押してください' };
+  try {
+    var tab = materialTab_();
+    var all = tab ? tab.getRange(2, 1, tab.getLastRow() - 1, 1).getDisplayValues().map(function (v) { return v[0]; }) : [];
+    var i = p.id ? all.indexOf(p.id) : -1;
+    if (i < 0) return { ok: false, error: '素材が見つかりません' };
+    tab.getRange(i + 2, MATERIAL_NG).setValue(p.ng === '1' ? 'NG' : '');
+    return { ok: true, ng: p.ng === '1' };
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 // 投稿の中身（画像・本文・ハッシュタグ・プレビュー）の印。中身が変わると変わる。

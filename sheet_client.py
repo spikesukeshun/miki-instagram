@@ -66,19 +66,20 @@ def _with_retry(what: str, func, attempts: int, wait: int):
 
 def open_sheet(spreadsheet_id: str = None, attempts: int = 3, wait: int = 5):
     """1枚目のシートを返す。"""
+    return _with_retry("シート取得", lambda: open_book(spreadsheet_id).sheet1, attempts, wait)
+
+
+def open_book(spreadsheet_id: str = None):
+    """ブック全体を返す（1枚目以外のタブを使うとき）。"""
     spreadsheet_id = spreadsheet_id or os.getenv("SPREADSHEET_ID")
     if not spreadsheet_id:
         raise RuntimeError(
             "SPREADSHEET_ID が未設定です。環境変数（~/.zshrc または "
             "GitHub Actions の secrets）を確認してください")
 
-    def _open():
-        creds = Credentials.from_service_account_file(
-            "credentials.json", scopes=SCOPES)
-        client = gspread.authorize(creds)
-        return client.open_by_key(spreadsheet_id).sheet1
-
-    return _with_retry("シート取得", _open, attempts, wait)
+    creds = Credentials.from_service_account_file(
+        "credentials.json", scopes=SCOPES)
+    return gspread.authorize(creds).open_by_key(spreadsheet_id)
 
 
 def get_all_values_with_retry(sheet, attempts: int = 3, wait: int = 5):

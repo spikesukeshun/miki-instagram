@@ -25,17 +25,17 @@ class ReviseTest(unittest.TestCase):
             const post={slides:[[{text:'表紙'}],[{text:'ここで\\nお話'},{text:'消す文'},{text:'そのまま'}]],caption:[{text:'一行目'},{text:'二行目'}]};
             const d=R.newDraft(),s=d.slides[1]=R.newSlide();d.slides[0]=R.newSlide();
             s.edits={0:{kind:'chg',text:'新しい\\n文'},1:{kind:'del',text:''},2:{kind:'chg',text:'そのまま'}};
-            s.photo='ボディ';s.move='少し下げる';
+            s.photo='mat';s.mat={name:'Droom.JPG',folder:'施術・メニュー紹介'};s.move='少し下げる';
             d.caption={0:{kind:'add',text:'足す文'},1:{kind:'add',text:' '}};
             d.cut={'#a':true};d.add={'#b':true};d.addText='c、＃d #b';d.memo=' ひとこと ';
             return R.compose(post,d)""")
         self.assertEqual(text, "【2枚目】\n・「ここで\nお話」を「新しい\n文」に変更\n・「消す文」を削除\n"
-                               "・写真をボディの写真に変更\n・写真を0.1下げる（上の方をもっと見せる）\n"
+                               "・写真を「Droom.JPG」（施術・メニュー紹介のフォルダ）に変更\n・写真を0.1下げる（上の方をもっと見せる）\n"
                                "【キャプション】\n・「一行目」の下に「足す文」を足す\n"
                                "【ハッシュタグ】\n・削除：#a\n・追加：#b #c #d\n【補足】\nひとこと")
 
     def test_nothing_selected_is_empty(self):
-        self.assertEqual(self.js("""const d=R.newDraft();d.slides[0]=R.newSlide();d.slides[0].photo='name';
+        self.assertEqual(self.js("""const d=R.newDraft();d.slides[0]=R.newSlide();
             return R.compose({slides:null,caption:[]},d)"""), "")
 
     def test_fixed_words_cannot_be_selected(self):
