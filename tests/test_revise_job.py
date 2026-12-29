@@ -39,6 +39,22 @@ class TestReviseJob(unittest.TestCase):
         fail = rj.fail_message([{"post_datetime": "2026/12/24 21:00", "instruction": "x" * 100}])
         self.assertIn("自動で投稿されることはありません", fail)
 
+    def test_messages_link_to_the_post_on_the_list_page(self):
+        when = "2026/12/24 21:00"
+        url = "https://example.invalid/repo/2026-12-24-2100/?v=20261220#k=a%2Bb"
+        want = "https://example.invalid/repo/posts/?p=2026-12-24-2100#k=a%2Bb"
+        self.assertEqual(rj.list_url(url, when), want)
+        for msg in (rj.done_message(when, "x", "y", url), rj.ask_message(when, "x", "y", url)):
+            self.assertIn("\n" + want, msg)
+            self.assertNotIn("?v=", msg)
+        # 合言葉なし・空・別の投稿のURL
+        self.assertEqual(rj.list_url("https://example.invalid/2026-12-24-2100/", when),
+                         "https://example.invalid/posts/?p=2026-12-24-2100")
+        self.assertEqual(rj.list_url("", when), "")
+        self.assertEqual(rj.list_url(None, when), "")
+        other = "https://example.invalid/2026-12-25-2200/#k=x"
+        self.assertEqual(rj.list_url(other, when), other)
+
     def test_finish_decision(self):
         now = datetime(2026, 12, 20, 12, 0, tzinfo=rj.JST)
         future, past = "2026/12/21 22:00", "2026/12/20 11:00"

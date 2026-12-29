@@ -102,13 +102,26 @@ def pending_requests(rows: list) -> list:
     return out
 
 
+def list_url(preview_url: str, post_datetime: str) -> str:
+    """シートH列のプレビューURL → 一覧ページ（docs/posts/）の、その投稿の画面のURL。LINE のリンクに使う。
+
+    合言葉（#k=...）は引き継ぐ。LINE の中のブラウザは保存場所が別なので、付いていないと貼り付けを求められる。
+    形が違うURL（空・手で書き換えた）は、そのまま返す。
+    """
+    preview_url = preview_url or ""   # 行が消えていて None でも、お知らせは止めない
+    slug = slug_of(post_datetime)
+    page, mark, key = preview_url.partition("#")
+    root, found, _ = page.partition(f"/{slug}/")
+    return f"{root}/posts/?p={slug}{mark}{key}" if found else preview_url
+
+
 def done_message(post_datetime: str, instruction: str, note: str, url: str) -> str:
     return (f"✏️ 修正が終わりました\n\n"
             f"{label_of(post_datetime)} の投稿\n"
             f"依頼：{short(instruction)}\n"
             f"直したこと：{short(note, 160)}\n\n"
-            f"プレビューを確認してください👇\n{url}\n\n"
-            f"よければ、プレビューの下の「承認する」を押してください。")
+            f"こちらから確認してください👇\n{list_url(url, post_datetime)}\n\n"
+            f"よければ、画面の下の「承認する」を押してください。")
 
 
 def ask_message(post_datetime: str, instruction: str, question: str, url: str) -> str:
@@ -116,7 +129,7 @@ def ask_message(post_datetime: str, instruction: str, question: str, url: str) -
             f"{label_of(post_datetime)} の投稿\n"
             f"依頼：{short(instruction)}\n\n"
             f"{short(question, 300)}\n\n"
-            f"プレビューの「修正を頼む」から、もう一度くわしく送ってください👇\n{url}")
+            f"こちらを開いて「修正を頼む」から、もう一度くわしく送ってください👇\n{list_url(url, post_datetime)}")
 
 
 def fail_message(items: list, rolled_back: bool = False) -> str:
