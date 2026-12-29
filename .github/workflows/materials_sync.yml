@@ -1,0 +1,37 @@
+name: 素材の台帳の更新
+
+# 一覧ページの「素材」タブが読む台帳（シートの隠しタブ「素材」）を、Drive と投稿の記録に合わせる。
+# 公開リポジトリなので、実行記録には件数だけを出す（写真の名前や URL は出さない）。
+on:
+  schedule:
+    - cron: "10 21 * * *"   # 毎朝 6:10 JST
+  push:
+    branches: [main]
+    paths: ["content_*.json"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: materials-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -q -r requirements.txt
+      - name: credentials.jsonを復元
+        env:
+          GOOGLE_CREDENTIALS: ${{ secrets.GOOGLE_CREDENTIALS }}
+        run: echo "$GOOGLE_CREDENTIALS" > credentials.json
+      - name: 台帳を更新
+        env:
+          SPREADSHEET_ID: ${{ secrets.SPREADSHEET_ID }}
+        run: python materials.py

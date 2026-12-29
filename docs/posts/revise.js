@@ -37,7 +37,7 @@
   function same(a, b) { return a.replace(/\s+/g, "") === b.replace(/\s+/g, ""); }
 
   function newDraft() { return { slides: {}, caption: {}, cut: {}, add: {}, addText: "", memo: "" }; }
-  function newSlide() { return { edits: {}, photo: "", name: "", move: "", more: {} }; }
+  function newSlide() { return { edits: {}, photo: "", mat: null, move: "", more: {} }; }
 
   function editLines(texts, edits) {
     return Object.keys(edits).map(function (k) {
@@ -50,7 +50,7 @@
   }
   function slideLines(texts, s) {
     var a = editLines(texts, s.edits);
-    if (s.photo === "name") { if (s.name.trim()) a.push("写真を「" + s.name.trim() + "」に変更"); }
+    if (s.photo === "mat") a.push("写真を「" + s.mat.name + "」（" + s.mat.folder + "のフォルダ）に変更");
     else if (s.photo) a.push("写真を" + (s.photo === "any" ? "別の" : s.photo + "の") + "写真に変更");
     if (s.move) a.push(MOVES[s.move]);
     return a.concat(Object.keys(s.more));
@@ -65,6 +65,7 @@
     var out = [];
     function part(title, lines) { if (lines.length) out.push("【" + title + "】\n" + lines.map(function (l) { return "・" + l; }).join("\n")); }
     Object.keys(d.slides).map(Number).sort(function (a, b) { return a - b; }).forEach(function (k) {
+      if (post.slides && k >= post.slides.length) return;   // いつも付ける画像は変えられない
       part((k + 1) + "枚目", slideLines((post.slides || [])[k] || [], d.slides[k]));
     });
     part("キャプション", editLines(post.caption, d.caption));
@@ -76,9 +77,9 @@
     return out.join("\n");
   }
 
-  // box に選ぶ画面を描く。post = { images: [URL], slides: [[文]] か null（読めなかった）, loading, caption, tags, suggest }
+  // box に選ぶ画面を描く。post = { images: [URL], slides: [[文]] か null（読めなかった）, loading, caption, tags, suggest, pick(選んだとき), start }
   function mount(box, post, d, changed) {
-    var tab = "slide", at = 0, open = null;
+    var tab = "slide", at = post.start || 0, open = null;
     function el(tag, cls, text) {
       var e = document.createElement(tag);
       if (cls) e.className = cls;
@@ -162,10 +163,17 @@
       head("写真を替える");
       var r = row();
       function photo(v) { return function () { s.photo = s.photo === v ? "" : v; draw(); }; }
+      chip(r, "素材から選ぶ", s.photo === "mat", function () { post.pick(function (m) { s.photo = "mat"; s.mat = m; draw(); }); });
       chip(r, "おまかせ", s.photo === "any", photo("any"));
       KINDS.forEach(function (k) { chip(r, k, s.photo === k, photo(k)); });
-      chip(r, "名前で指定", s.photo === "name", photo("name"));
-      if (s.photo === "name") box.appendChild(field("写真の名前（例：Droom.JPG）", s.name, function (v) { s.name = v; }));
+      if (s.photo === "mat") {
+        var got = box.appendChild(el("div", "rv-picked"));
+        if (s.mat.src) { var im = got.appendChild(el("img")); im.src = s.mat.src; im.alt = ""; }
+        got.appendChild(el("span", "", s.mat.name));
+        var no = got.appendChild(el("button", "plain", "やめる"));
+        no.type = "button";
+        no.onclick = function () { s.photo = ""; s.mat = null; draw(); };
+      }
       head("写真の位置");
       r = row();
       Object.keys(MOVES).forEach(function (m) { chip(r, m, s.move === m, function () { s.move = s.move === m ? "" : m; draw(); }); });

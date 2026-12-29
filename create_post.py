@@ -1,6 +1,7 @@
 import json
 import os
 import re
+import unicodedata
 from datetime import datetime
 
 import requests
@@ -343,7 +344,6 @@ def apply_image_adjustments(img, theme: str, filename: str):
     キーは "テーマ/ファイル名"（Drive 上の実ファイル名）。値は gamma（1未満で明るく）/
     brightness / contrast / color（いずれも 1.0 が無補正）。暗い写真を使うたびに
     content.json で補正を指定し直すと、回によって仕上がりが変わるため台帳に固定する。"""
-    import unicodedata
     from PIL import ImageEnhance
     if not os.path.exists(IMAGE_ADJUSTMENTS_FILE):
         return img
@@ -717,6 +717,19 @@ def _validate_reuse_fields(slides: list) -> None:
             )
 
 
+def stop_if_ng_photo(slides: list):
+    """一覧ページの「素材」で使用NGにした写真を使っていたら止める。台帳を読めないときは知らせて続ける。"""
+    import materials
+    try:
+        ng = materials.ng_photos()
+    except Exception as e:
+        print(f"⚠ 使用NGの写真を確認できませんでした（{type(e).__name__}）。確認せずに続けます")
+        return
+    hit = materials.ng_slides(slides, ng)
+    if hit:
+        raise ValueError("使用NGの写真が使われています。別の写真に替えてください: " + " / ".join(hit))
+
+
 def resolve_backgrounds(slides: list, available_images: list, bg_prompt: str,
                         global_seed: int = None) -> int:
     """各スライドのbg_strategyに従って背景ファイルを決定しfilenameを更新
@@ -748,7 +761,10 @@ def resolve_backgrounds(slides: list, available_images: list, bg_prompt: str,
             # reuse_filename は上で必須化済み。reuse_index による暗黙の代替採用はしない
             # （指定漏れを0番目の画像で黙って埋めていたのが従来の事故経路）。
             reuse_filename = slide["reuse_filename"]
-            matched_file = next((f for f in drive_files if f["name"] == reuse_filename), None)
+            # 濁点などの内部の持ち方（NFC/NFD）が違うだけの名前は、同じ写真とみなす
+            matched_file = next((f for f in drive_files if f["name"] == reuse_filename), None) or next(
+                (f for f in drive_files if unicodedata.normalize("NFC", f["name"])
+                 == unicodedata.normalize("NFC", reuse_filename)), None)
             if not matched_file:
                 # 指定した写真が無いのに黙って別画像やAI生成へ落とすと、
                 # 意図しない画像で投稿が出来上がってしまう。ここで止める。
@@ -1084,6 +1100,7 @@ def run(theme: str, menu: str, post_datetime: str, notes: str = "", content_file
     if any(_may_fall_back_to_generate(s) and not s.get("bg_prompt") for s in result["slides"]):
         bg_prompt = validate_bg_prompt(bg_prompt)
     global_seed = result.get("seed")
+    stop_if_ng_photo(result["slides"])
     last_seed = resolve_backgrounds(result["slides"], available_images, bg_prompt,
                                     global_seed=global_seed)
     if last_seed:
