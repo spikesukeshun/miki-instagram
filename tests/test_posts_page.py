@@ -90,6 +90,14 @@ class PostsPageTest(unittest.TestCase):
         key = os.getenv("APPROVAL_KEY", "").strip()
         self.assertFalse(key and key in self.html, "合言葉がページに入っている")
 
+    def test_key_can_be_pasted(self):
+        # ホーム画面のアイコンには URL の合言葉が引き継がれないことがある（2026-12-29）
+        self.assertIn('id="setup-key" type="password"', self.html)
+        self.assertIn('return askKey("※合言葉が違います', self.html)
+        ask = self.html.split("function askKey(note) {")[1].split("\n  }\n")[0]
+        for part in ("views", "materials", "revise", "detail", "bar"):   # 聞いている間は中身を出さない
+            self.assertIn(f'$("{part}").hidden', ask)
+
     def test_sheet_text_is_never_read_as_html(self):
         self.assertNotIn("innerHTML", self.html)
 
