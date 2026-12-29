@@ -42,6 +42,10 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, summary:focus
 .tag.wait { background: #FBE3E9; color: #96304B; }
 .tag.ok { background: #E4F1E6; color: #2D6638; }
 .tag.bad { background: #FCE4DC; color: #96361B; }
+.setup { padding: 20px 16px; font-size: 14px; line-height: 1.8; }
+.setup h2 { font-size: 16px; }
+.setup ol { padding-left: 1.5em; margin: 12px 0; }
+.setup input { width: 100%; border: 1px solid #E2C2CC; border-radius: 12px; padding: 12px; font-size: 16px; font-family: inherit; margin-bottom: 12px; }
 .home { display: block; margin: 24px auto 0; }
 #detail { padding-bottom: calc(170px + env(safe-area-inset-bottom)); }
 .carousel { position: relative; background: #FAFAFA; }
@@ -140,6 +144,17 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, summary:focus
 </div>
 <div class="views" id="views"><button id="view-posts" class="on">投稿</button><button id="view-materials">素材</button></div>
 <div class="message" id="message" role="status" hidden></div>
+<form class="setup" id="setup" hidden>
+  <h2>合言葉を貼り付けてください</h2>
+  <p>最初の1回だけです。この端末に保存されます。</p>
+  <ol>
+    <li>Safari などのブラウザで、投稿の一覧を開く</li>
+    <li>一番下の「ホーム画面に追加する」を押す（合言葉がコピーされます）</li>
+    <li>ここに戻って、下の欄に貼り付ける</li>
+  </ol>
+  <input id="setup-key" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="合言葉" placeholder="合言葉、または合言葉の付いたURL">
+  <div class="buttons"><button class="go" type="submit">使い始める</button></div>
+</form>
 <main id="list"></main>
 <main id="materials" hidden></main>
 <main id="detail" hidden>
@@ -187,13 +202,18 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, summary:focus
   var $ = function (id) { return document.getElementById(id); };
   var posts = [], current = null, busy = false, loadNo = 0, images = {}, drafts = {}, view = "posts", shelf = null;
 
-  var m = location.hash.match(/k=([^&]+)/), key = "";
-  try { key = m ? decodeURIComponent(m[1]) : ""; } catch (e) {}
-  var saved = false;
-  try {
-    if (key) localStorage.setItem(STORE, key); else key = localStorage.getItem(STORE) || "";
-    saved = !!key && localStorage.getItem(STORE) === key;
-  } catch (e) {}
+  function keyIn(text) {   // 「…#k=合言葉」から合言葉を取り出す
+    var m = text.match(/#k=([^&\s]+)/);
+    try { return m ? decodeURIComponent(m[1]) : ""; } catch (e) { return ""; }
+  }
+  var key = keyIn(location.hash), saved = false;
+  function saveKey() {
+    try { localStorage.setItem(STORE, key); saved = localStorage.getItem(STORE) === key; } catch (e) { saved = false; }
+  }
+  var before = "";   // 端末にあった合言葉。URL の方が違っていたら、こちらに戻す
+  try { before = localStorage.getItem(STORE) || ""; } catch (e) {}
+  if (!key || key === before) { key = key || before; before = ""; }
+  if (key) saveKey();
 
   // 合言葉は端末に覚えたら URL から消す（画面共有や履歴から漏れないように）。覚えられない端末でだけ URL に残す。
   // ホーム画面のアイコンは Safari と保存場所が別なので、追加するときだけ withKey で URL に付ける
@@ -279,7 +299,17 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, summary:focus
       var home = el("button", "plain home", "ホーム画面に追加する");
       home.onclick = function () {
         history.replaceState(null, "", pageUrl("", true));
-        home.replaceWith(el("div", "message", "このまま、ブラウザの共有ボタンから「ホーム画面に追加」を選んでください。いまのURLには合言葉が入っているので、URLを人に送らないでください。"));
+        var guide = el("div", "message");
+        home.replaceWith(guide);
+        var tell = function (copied) {
+          guide.textContent = (copied ? "合言葉をコピーしました。" : "") +
+            "このまま、ブラウザの共有ボタンから「ホーム画面に追加」を選んでください。" +
+            (copied ? "追加したアイコンを開いて合言葉を聞かれたら、貼り付けてください。"
+                    : "追加したアイコンを開いて合言葉を聞かれたら、シートのプレビューURLをコピーして貼り付けてください。") +
+            "合言葉と、いまのURLは人に送らないでください。";
+        };
+        try { navigator.clipboard.writeText(key).then(function () { tell(true); }, function () { tell(false); }); }
+        catch (e) { tell(false); }
       };
       box.appendChild(home);
     }
@@ -381,6 +411,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, summary:focus
   function move(d) { $("track").scrollTo({ left: (slideNo() + d) * $("track").clientWidth, behavior: "smooth" }); }
 
   function route() {
+    if (!key) return;   // 合言葉を聞いている間は何も出さない
     var slug = slugInUrl();
     current = posts.filter(function (p) { return p.slug === slug; })[0] || null;
     var shelfOn = !current && view === "materials";
@@ -406,6 +437,12 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, summary:focus
     $("reload").disabled = true;
     call({ action: "list" }).then(function (res) {
       if (no !== loadNo || busy) return;
+      if (!res.ok && res.error === "合言葉が違います" && before) {
+        key = before; before = ""; saveKey();
+        history.replaceState(null, "", pageUrl(slugInUrl()));
+        return load(quiet, note);
+      }
+      if (!res.ok && res.error === "合言葉が違います") return askKey("※合言葉が違います。もう一度貼り付けてください。");
       if (!res.ok) {
         message(res.error === "投稿が分かりません"
           ? "一覧の準備がまだ終わっていません（Apps Script を新しいバージョンにすると使えます）。" : "※" + res.error);
@@ -570,13 +607,39 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, summary:focus
   // 別のアプリから戻ったら読み直す（確認の途中の画面は動かさない）
   document.addEventListener("visibilitychange", function () { if (!document.hidden && key && !current) load(true); });
 
-  if (!key) {
-    $("reload").hidden = true;
-    message("この端末ではまだ使えません。シートのプレビューURL、または合言葉の付いた一覧のURLを、このブラウザで一度開いてください。");
-    return;
+  // 合言葉が無い（ホーム画面のアイコンはブラウザと保存場所が別）・違うときは、貼り付けてもらう
+  function askKey(note) {
+    key = ""; saved = false; posts = [];
+    try { localStorage.removeItem(STORE); } catch (e) {}
+    history.replaceState(null, "", location.pathname + location.search);
+    current = asking = null;
+    // 前の合言葉で読んだ写真や下書きも片付ける
+    view = "posts"; shelf = null; materials = Materials.store(call); drafts = {}; images = {};
+    document.querySelectorAll("dialog").forEach(function (d) { d.remove(); });
+    $("materials").textContent = $("revise").textContent = "";
+    $("list").textContent = $("sub").textContent = "";
+    $("title").textContent = "投稿の一覧";
+    $("views").hidden = $("materials").hidden = $("revise").hidden = true;
+    $("detail").hidden = $("bar").hidden = $("back").hidden = $("reload").hidden = true;
+    $("setup").hidden = false;
+    message(note);
   }
-  history.replaceState(null, "", pageUrl(slugInUrl()));
-  load();
+  function start() {
+    $("setup").hidden = true;
+    $("reload").hidden = false;
+    history.replaceState(null, "", pageUrl(slugInUrl()));
+    load();
+  }
+  $("setup").onsubmit = function (e) {
+    e.preventDefault();
+    var t = $("setup-key").value.trim();
+    key = keyIn(t) || (/^(?!https?:)\S+$/.test(t) ? t : "");
+    if (!key) return message("※合言葉が見つかりません。もう一度コピーして貼り付けてください。");
+    $("setup-key").value = "";
+    saveKey();
+    start();
+  };
+  if (key) start(); else askKey("");
 })();
 </script>
 </body>
