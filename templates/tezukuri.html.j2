@@ -250,9 +250,9 @@ section{position:relative;width:1080px;height:1350px;overflow:hidden}
  <svg style="left:60px;top:60px" width=960 height={{ th }} stroke=#9db9a6 stroke-width=4><path d="M260 0V{{ th }}M410 0V{{ th }}{% for i in range(n) %}M0 {{ 110 + i * rh }}H960{% endfor %}"/></svg>
  <div class=a style="left:110px;top:80px;font-size:46px">教科</div><div class=a style="left:345px;top:80px;font-size:46px">評価</div><div class=a style="left:660px;top:80px;font-size:46px">ひとこと</div>
  {% for r in s.rows %}{% set y = 170 + loop.index0 * rh %}
- {% call fit(70, y + 40, 180, 110, 62, '', 'color:#4f6f5b;text-align:center;line-height:1.77') %}{{ r.subject }}{% endcall %}
- {% call fit(270, y + 20, 130, 150, 100, 'k pen-ink j', 'text-align:center;line-height:1.5;' ~ ('color:#cf3a34' if r.get('red') else '')) %}{{ r.grade }}{% endcall %}
- {% call fit(430, y + 40, 580, 110, 56, 'k pen-ink j', 'line-height:1.96') %}{{ r.get('comment', '') }}{% endcall %}
+ {% call fit(75, y + 40, 230, 110, 62, '', 'color:#4f6f5b;text-align:center;line-height:1.77') %}{{ r.subject }}{% endcall %}
+ {% call fit(330, y + 20, 130, 150, 100, 'k pen-ink j', 'text-align:center;line-height:1.5;' ~ ('color:#cf3a34' if r.get('red') else '')) %}{{ r.grade }}{% endcall %}
+ {% call fit(490, y + 40, 515, 110, 56, 'k pen-ink j', 'line-height:1.96') %}{{ r.get('comment', '') }}{% endcall %}
  {% endfor %}
  {% if s.get('comment') %}
  <div class=f style="left:60px;top:{{ 90 + th }}px;width:960px;height:{{ 1290 - 90 - th }}px;border-width:5px"></div><div class=lb style="left:60px;top:{{ 90 + th }}px">{{ s.get('comment_label', '担任から') }}</div>
